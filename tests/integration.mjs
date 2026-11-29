@@ -43,6 +43,25 @@ function check(condition, message) {
   console.log(`PASS ${message}`);
 }
 check((await guest("/data")).status === 401, "ranking requires login");
+const importer = {
+  Authorization: "Bearer integration-test-token",
+};
+const candidate = {
+  title: "Test importu",
+  location: "Knurów",
+  event_date: "2099-01-20",
+  event_time: null,
+  source_url: "https://example.org/import-test",
+  source_name: "Test",
+  evidence: "Źródło testowe",
+};
+check((await guest("/tournament-import")).status === 401, "import requires its own token");
+const imported = await guest("/tournament-import", "POST", [candidate], undefined, importer);
+check(imported.status === 200 && imported.data.added === 1, "import adds an authorized tournament");
+const repeated = await guest("/tournament-import", "POST", [candidate], undefined, importer);
+check(repeated.status === 200 && repeated.data.added === 0, "import skips duplicates");
+const listed = await guest("/tournament-import", "GET", undefined, undefined, importer);
+check(listed.status === 200 && listed.data.tournaments.some((x) => x.title === candidate.title), "import lists tournament data");
 check(
   (await guest("/tournaments")).status === 401,
   "tournament calendar requires login",

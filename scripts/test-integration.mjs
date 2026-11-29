@@ -54,12 +54,15 @@ const server = spawn(
   [
     wrangler,
     "dev",
+    "--local",
     "--port",
     String(port),
     "--inspector-port",
     "0",
     "--persist-to",
     storage,
+    "--var",
+    "TOURNAMENT_IMPORT_TOKEN:integration-test-token",
   ],
   { stdio: ["ignore", "pipe", "pipe"], env },
 );

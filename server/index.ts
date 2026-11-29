@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { calculateLeague, validScore } from "./elo";
 import { canUndoSet } from "./undo";
 import { scanTournaments } from "./tournament-scan";
+import { tournamentImport } from "./tournament-import";
 import {
   digest,
   hashPassword,
@@ -17,6 +18,7 @@ interface Env {
   ASSETS: Fetcher;
   AI: Ai;
   SETUP_TOKEN?: string;
+  TOURNAMENT_IMPORT_TOKEN?: string;
 }
 const USER_COLUMNS =
   "id, username, name, role, must_change_password, active, created_at, nickname, avatar_color";
@@ -82,11 +84,17 @@ function security(response: Response): Response {
 }
 export default {
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(env.LEAGUE.getByName("tournament-scanner").runTournamentScan());
+    ctx.waitUntil(
+      env.LEAGUE.getByName("tournament-scanner").runTournamentScan(),
+    );
   },
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
       const path = new URL(request.url).pathname;
+      if (path === "/api/tournament-import")
+        return security(
+          await tournamentImport(request, env.DB, env.TOURNAMENT_IMPORT_TOKEN),
+        );
       if (path.startsWith("/api/"))
         return security(
           await env.LEAGUE.getByName("main-league").fetch(request),
