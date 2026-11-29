@@ -6,6 +6,8 @@ export type User = {
   must_change_password: number;
   active: number;
   created_at: string;
+  nickname?: string;
+  avatar_color?: string;
 };
 export type Meeting = {
   id: string;
@@ -16,6 +18,21 @@ export type Meeting = {
   cancelled: number;
   created_at: string;
   participants_json: string | null;
+  tournament?: number;
+};
+export type Proposal = {
+  id: string;
+  title: string;
+  starts_at: string;
+  location: string;
+  created_by: string;
+  created_at: string;
+  cancelled: number;
+};
+export type ProposalResponse = {
+  proposal_id: string;
+  user_id: string;
+  response: "yes" | "maybe" | "no";
 };
 export type SetRow = {
   id: string;
@@ -52,4 +69,6 @@ export type LeagueData = {
   meetings: Meeting[];
   sets: RatedSet[];
   totalSets: number;
+  proposals: Proposal[];
+  proposalResponses: ProposalResponse[];
 };

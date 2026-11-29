@@ -114,11 +114,82 @@ check(
   ).status === 403,
   "player cannot create accounts",
 );
+check(
+  (
+    await player("/profile", "PATCH", {
+      nickname: "Rakieta",
+      avatar_color: "blue",
+    })
+  ).status === 200,
+  "player can edit own nickname and avatar",
+);
+check(
+  (
+    await player("/profile", "PATCH", {
+      nickname: "Rakieta",
+      avatar_color: "invalid",
+    })
+  ).status === 400,
+  "profile colors are validated",
+);
+const planned = await player("/proposals", "POST", {
+  title: "Testowy termin",
+  starts_at: new Date(Date.now() + 86400000).toISOString(),
+  location: "MOSIR",
+});
+check(planned.status === 200, "player can propose a future date");
+check(
+  (
+    await player(`/proposals/${planned.data.id}/response`, "POST", {
+      response: "maybe",
+    })
+  ).status === 200,
+  "player can set own RSVP",
+);
+check(
+  (
+    await admin(`/proposals/${planned.data.id}/response`, "POST", {
+      response: "yes",
+    })
+  ).status === 200,
+  "second player can RSVP independently",
+);
+const plannedData = (await player("/data")).data;
+check(
+  plannedData.proposals.some((p) => p.id === planned.data.id) &&
+    plannedData.proposalResponses.filter(
+      (r) => r.proposal_id === planned.data.id,
+    ).length === 2,
+  "proposals and RSVPs are available to logged-in players",
+);
+check(
+  (
+    await player("/proposals", "POST", {
+      title: "Test",
+      starts_at: "2000-01-01T00:00:00Z",
+    })
+  ).status === 400,
+  "past dates cannot be proposed",
+);
+const adminProposal = await admin("/proposals", "POST", {
+  title: "Termin administratora",
+  starts_at: new Date(Date.now() + 2 * 86400000).toISOString(),
+});
+check(
+  (await player(`/proposals/${adminProposal.data.id}`, "DELETE", {})).status ===
+    403,
+  "player cannot cancel someone else's proposal",
+);
+check(
+  (await player(`/proposals/${planned.data.id}`, "DELETE", {})).status === 200,
+  "author can cancel their proposal",
+);
 const meeting1 = await player("/meetings", "POST", {
   title: "Test: Starsze spotkanie",
   played_at: "2026-11-01T17:00:00Z",
   location: "Test lokalny",
   participants: [adminId, b.data.id, c.data.id],
+  tournament: true,
 });
 const meeting2 = await player("/meetings", "POST", {
   title: "Test: Nowsze spotkanie",
@@ -128,6 +199,11 @@ const meeting2 = await player("/meetings", "POST", {
 check(
   meeting1.status === 200 && meeting2.status === 200,
   "any player creates meetings",
+);
+check(
+  (await admin("/data")).data.meetings.find((m) => m.id === meeting1.data.id)
+    .tournament === 1,
+  "optional tournament setting persists",
 );
 const key = crypto.randomUUID(),
   payload = {

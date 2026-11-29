@@ -2548,3 +2548,66 @@ h3 {
     flex: 1 1 auto;
   }
 }
+
+.avatar-orange {
+  background: #573a28;
+  color: #fff1e7;
+}
+.avatar-green {
+  background: #254837;
+  color: #e1f7df;
+}
+.avatar-blue {
+  background: #29445d;
+  color: #ecf5ff;
+}
+.avatar-purple {
+  background: #503a58;
+  color: #f9ecff;
+}
+.calendar-panel,
+.extras-panel {
+  margin: 1.2rem 0;
+  padding: 1.25rem;
+}
+.calendar-form {
+  margin: 1.25rem 0;
+  max-width: 36rem;
+}
+.calendar-item {
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+.calendar-item h3 {
+  margin: 0;
+}
+.calendar-item p {
+  margin: 0.5rem 0;
+}
+.rsvp-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+.tournament-table {
+  padding-left: 1.5rem;
+}
+.tournament-table li {
+  padding: 0.4rem 0;
+}
+.tournament-table li span {
+  display: inline-block;
+  margin-left: 0.5rem;
+}
+.timeline {
+  padding-left: 1.3rem;
+}
+.timeline li {
+  padding: 0.4rem 0;
+}
+.timeline small {
+  display: block;
+  color: var(--muted);
+  margin-top: 0.2rem;
+}

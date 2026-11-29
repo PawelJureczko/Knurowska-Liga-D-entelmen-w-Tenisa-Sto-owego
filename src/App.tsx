@@ -26,6 +26,8 @@ import { api, ApiError } from "./api";
 import { eloDelta, validScore } from "../server/elo";
 import { suggestPair } from "./pairing";
 import { Comparison, Records, SessionInsights } from "./SessionInsights";
+import { Calendar } from "./Calendar";
+import { Rematch, PointStats, SessionExtras } from "./Extras";
 import type {
   LeagueData,
   Meeting,
@@ -39,6 +41,7 @@ type ModalState =
   | { kind: "set"; set?: RatedSet; meetingId?: string }
   | { kind: "meeting"; meeting?: Meeting }
   | { kind: "password" }
+  | { kind: "profile" }
   | { kind: "user" }
   | { kind: "reset"; user: User }
   | {
@@ -128,12 +131,15 @@ function Avatar({
   user,
   large = false,
 }: {
-  user: Pick<User, "name">;
+  user: Pick<User, "name" | "nickname" | "avatar_color">;
   large?: boolean;
 }) {
   return (
-    <span className={`avatar ${large ? "large" : ""}`} aria-hidden="true">
-      {initials(user.name)}
+    <span
+      className={`avatar avatar-${user.avatar_color || "orange"} ${large ? "large" : ""}`}
+      aria-hidden="true"
+    >
+      {initials(user.nickname || user.name)}
     </span>
   );
 }
@@ -334,7 +340,11 @@ export default function App() {
     setupAvailable: boolean;
   } | null>(null);
   const [data, setData] = useState<LeagueData | null>(null),
-    [view, setView] = useState<View>("ranking");
+    [view, setView] = useState<View>(() =>
+      new URLSearchParams(location.search).get("view") === "meetings"
+        ? "meetings"
+        : "ranking",
+    );
   const [modal, setModal] = useState<ModalState>(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false);
@@ -683,6 +693,7 @@ export default function App() {
                   onCancelSet={(id) => confirmCancel("sets", id)}
                   undoId={undoId}
                   onUndo={undoSet}
+                  refresh={refresh}
                 />
               )}
               {view === "history" && (
@@ -700,6 +711,7 @@ export default function App() {
                   player={selectedProfile}
                   data={data}
                   onSelect={setProfileId}
+                  onEditProfile={() => setModal({ kind: "profile" })}
                 />
               )}
               {view === "admin" && isAdmin && (
@@ -771,11 +783,13 @@ export default function App() {
                   : "Dodaj sesję"
                 : modal.kind === "password"
                   ? "Zmień hasło"
-                  : modal.kind === "user"
-                    ? "Dodaj zawodnika"
-                    : modal.kind === "reset"
-                      ? `Nowe hasło: ${modal.user.name}`
-                      : modal.title
+                  : modal.kind === "profile"
+                    ? "Twój pseudonim i awatar"
+                    : modal.kind === "user"
+                      ? "Dodaj zawodnika"
+                      : modal.kind === "reset"
+                        ? `Nowe hasło: ${modal.user.name}`
+                        : modal.title
           }
           onClose={() => setModal(null)}
           wide={modal.kind === "set"}
@@ -814,6 +828,15 @@ export default function App() {
                 setSession({ ...session, user: updated });
                 setModal(null);
                 setToast("Hasło zostało zmienione.");
+              }}
+            />
+          )}
+          {modal.kind === "profile" && (
+            <PersonalizeForm
+              user={data?.user || user}
+              onSaved={async () => {
+                await loadSession();
+                await saved("Profil został zapisany.");
               }}
             />
           )}
@@ -965,7 +988,8 @@ function Ranking({
                   <Avatar user={player} />
                   <span>
                     <strong>
-                      {player.name}
+                      {player.name}{" "}
+                      {player.nickname && <small>„{player.nickname}”</small>}
                       {player.id === data.user.id && (
                         <small className="you-label">Ty</small>
                       )}
@@ -1062,6 +1086,7 @@ function Ranking({
           )}
         </section>
       </div>
+      <Rematch data={data} />
     </>
   );
 }
@@ -1154,6 +1179,7 @@ function Meetings({
   onCancelSet,
   undoId,
   onUndo,
+  refresh,
 }: {
   data: LeagueData;
   onNew: () => void;
@@ -1164,6 +1190,7 @@ function Meetings({
   onCancelSet: (id: string) => void;
   undoId?: string;
   onUndo: (id: string) => void;
+  refresh: () => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null),
     [query, setQuery] = useState("");
@@ -1187,6 +1214,7 @@ function Meetings({
       >
         Wspólny wieczór. Dowolna liczba setów.
       </PageHeading>
+      <Calendar data={data} refresh={refresh} />
       {all.length > 0 && (
         <div className="filter-bar">
           <Field label="Szukaj spotkania">
@@ -1287,6 +1315,7 @@ function Meetings({
                       sets={sets}
                       data={data}
                     />
+                    <SessionExtras meeting={meeting} sets={sets} data={data} />
                     {sets.length ? (
                       sets.map((set) => (
                         <SetLine
@@ -1444,10 +1473,12 @@ function Profile({
   player,
   data,
   onSelect,
+  onEditProfile,
 }: {
   player: RankedUser;
   data: LeagueData;
   onSelect: (id: string) => void;
+  onEditProfile: () => void;
 }) {
   const sets = data.sets.filter(
       (s) => s.player_a === player.id || s.player_b === player.id,
@@ -1513,6 +1544,7 @@ function Profile({
         <Avatar user={player} large />
         <div>
           <h2>{player.name}</h2>
+          {player.nickname && <p>„{player.nickname}”</p>}
           <p className="muted">
             {player.active ? "Zawodnik ligi" : "Konto nieaktywne"}
           </p>
@@ -1522,6 +1554,11 @@ function Profile({
           <span>ELO</span>
         </div>
       </section>
+      {player.id === data.user.id && (
+        <button className="button secondary compact" onClick={onEditProfile}>
+          Zmień pseudonim i awatar
+        </button>
+      )}
       <div className="profile-stats">
         <div>
           <span>Rozegrane sety</span>
@@ -1604,6 +1641,7 @@ function Profile({
         )}
       </section>
       <Comparison data={data} playerId={player.id} />
+      <PointStats data={data} player={player} />
       <Records data={data} />
       {h2h.length > 0 && (
         <section className="panel opponents-panel">
@@ -1647,6 +1685,9 @@ function Admin({
   onReset: (user: User) => void;
   onToggle: (user: User) => void;
 }) {
+  const [lastExport, setLastExport] = useState(
+    () => localStorage.getItem("kld-last-export") || "",
+  );
   const [error, setError] = useState(""),
     [audit, setAudit] = useState<
       | { id: number; actor_name: string; action: string; created_at: string }[]
@@ -1683,6 +1724,9 @@ function Admin({
       link.href = url;
       link.download = `knurowska-liga-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
+      const exportedAt = new Date().toISOString();
+      localStorage.setItem("kld-last-export", exportedAt);
+      setLastExport(exportedAt);
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       setError((error as Error).message);
@@ -1746,6 +1790,16 @@ function Admin({
           <p>
             Eksport zawodników, spotkań, setów i historii zmian. Plik nie
             zawiera haseł ani sesji.
+          </p>
+          <p>
+            {lastExport
+              ? `Ostatnią próbę pobrania rozpoczęto na tym urządzeniu: ${new Date(lastExport).toLocaleDateString("pl-PL")}.`
+              : "Na tym urządzeniu nie zapisano informacji o eksporcie."}{" "}
+            {(!lastExport ||
+              Date.now() - Date.parse(lastExport) > 30 * 86400_000) &&
+              "Warto regularnie pobierać kopię danych."}{" "}
+            Eksport jest kopią danych do odczytu, nie zawiera haseł i nie
+            przywraca automatycznie całej bazy.
           </p>
           <button className="button secondary" onClick={download}>
             Pobierz dane JSON
@@ -2138,6 +2192,7 @@ function MeetingForm({
     [busy, setBusy] = useState(false),
     key = useRef(crypto.randomUUID());
   const [createdAt] = useState(() => new Date());
+  const [tournament, setTournament] = useState(Boolean(existing?.tournament));
   const [selected, setSelected] = useState<string[] | null>(() =>
     existing?.participants_json
       ? JSON.parse(existing.participants_json)
@@ -2156,6 +2211,7 @@ function MeetingForm({
         body: {
           ...form,
           participants: selected,
+          tournament,
           played_at: new Date(String(form.played_at)).toISOString(),
         },
         key: key.current,
@@ -2203,6 +2259,14 @@ function MeetingForm({
           placeholder="Gdzie gramy?"
         />
       </Field>
+      <label className="participant-option">
+        <input
+          type="checkbox"
+          checked={tournament}
+          onChange={(e) => setTournament(e.target.checked)}
+        />
+        <span>Mini turniej: tabela setów tej sesji</span>
+      </label>
       <fieldset className="participants-field">
         <legend>Uczestnicy sesji</legend>
         {selected === null ? (
@@ -2256,6 +2320,58 @@ function MeetingForm({
         disabled={busy || (selected !== null && selected.length < 2)}
       >
         {busy ? "Zapisujemy…" : existing ? "Zapisz zmiany" : "Dodaj sesję"}
+      </button>
+    </form>
+  );
+}
+function PersonalizeForm({
+  user,
+  onSaved,
+}: {
+  user: User;
+  onSaved: () => Promise<void>;
+}) {
+  const [nickname, setNickname] = useState(user.nickname || "");
+  const [color, setColor] = useState(user.avatar_color || "orange");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api("/profile", {
+        method: "PATCH",
+        body: { nickname, avatar_color: color },
+      });
+      await onSaved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="form-stack" onSubmit={submit}>
+      <Avatar user={{ name: user.name, nickname, avatar_color: color }} large />
+      <Field label="Pseudonim (opcjonalnie)">
+        <input
+          value={nickname}
+          maxLength={32}
+          onChange={(e) => setNickname(e.target.value)}
+        />
+      </Field>
+      <Field label="Kolor awatara">
+        <select value={color} onChange={(e) => setColor(e.target.value)}>
+          <option value="orange">Pomarańczowy</option>
+          <option value="green">Zielony</option>
+          <option value="blue">Niebieski</option>
+          <option value="purple">Fioletowy</option>
+        </select>
+      </Field>
+      <ErrorMessage message={error} />
+      <button className="button primary" disabled={busy}>
+        Zapisz profil
       </button>
     </form>
   );

@@ -17,7 +17,7 @@ interface Env {
   SETUP_TOKEN?: string;
 }
 const USER_COLUMNS =
-  "id, username, name, role, must_change_password, active, created_at";
+  "id, username, name, role, must_change_password, active, created_at, nickname, avatar_color";
 class ApiError extends Error {
   constructor(
     public status: number,
@@ -359,17 +359,22 @@ export class League extends DurableObject<Env> {
     if (user.must_change_password)
       fail(403, "Najpierw zmień hasło tymczasowe.");
     if (path === "/api/data" && method === "GET") {
-      const [users, meetings, sets] = await Promise.all([
-        this.env.DB.prepare(
-          `SELECT ${USER_COLUMNS} FROM users ORDER BY created_at,id`,
-        ).all<User>(),
-        this.env.DB.prepare(
-          "SELECT * FROM meetings ORDER BY played_at DESC,created_at DESC,id DESC",
-        ).all<Meeting>(),
-        this.env.DB.prepare(
-          "SELECT * FROM sets ORDER BY position,id",
-        ).all<SetRow>(),
-      ]);
+      const [users, meetings, sets, proposals, proposalResponses] =
+        await Promise.all([
+          this.env.DB.prepare(
+            `SELECT ${USER_COLUMNS} FROM users ORDER BY created_at,id`,
+          ).all<User>(),
+          this.env.DB.prepare(
+            "SELECT * FROM meetings ORDER BY played_at DESC,created_at DESC,id DESC",
+          ).all<Meeting>(),
+          this.env.DB.prepare(
+            "SELECT * FROM sets ORDER BY position,id",
+          ).all<SetRow>(),
+          this.env.DB.prepare(
+            "SELECT * FROM proposals WHERE cancelled=0 ORDER BY starts_at",
+          ).all(),
+          this.env.DB.prepare("SELECT * FROM proposal_responses").all(),
+        ]);
       const calculated = calculateLeague(
         users.results,
         meetings.results,
@@ -382,17 +387,22 @@ export class League extends DurableObject<Env> {
         ranking: calculated.ranking,
         sets: calculated.sets.reverse(),
         totalSets: calculated.sets.length,
+        proposals: proposals.results,
+        proposalResponses: proposalResponses.results,
       });
     }
     if (path === "/api/export" && method === "GET") {
       if (user.role !== "admin")
         fail(403, "Eksport jest dostępny tylko dla administratora.");
-      const [users, meetings, sets, audit] = await Promise.all([
-        this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users`).all(),
-        this.env.DB.prepare("SELECT * FROM meetings").all(),
-        this.env.DB.prepare("SELECT * FROM sets").all(),
-        this.env.DB.prepare("SELECT * FROM audit ORDER BY id").all(),
-      ]);
+      const [users, meetings, sets, audit, proposals, proposalResponses] =
+        await Promise.all([
+          this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users`).all(),
+          this.env.DB.prepare("SELECT * FROM meetings").all(),
+          this.env.DB.prepare("SELECT * FROM sets").all(),
+          this.env.DB.prepare("SELECT * FROM audit ORDER BY id").all(),
+          this.env.DB.prepare("SELECT * FROM proposals").all(),
+          this.env.DB.prepare("SELECT * FROM proposal_responses").all(),
+        ]);
       return json(
         {
           format: 1,
@@ -401,6 +411,8 @@ export class League extends DurableObject<Env> {
           meetings: meetings.results,
           sets: sets.results,
           audit: audit.results,
+          proposals: proposals.results,
+          proposalResponses: proposalResponses.results,
         },
         200,
         { "Content-Disposition": 'attachment; filename="knurowska-liga.json"' },
@@ -441,7 +453,89 @@ export class League extends DurableObject<Env> {
     let result: Record<string, unknown> = { ok: true };
     const parts = path.split("/"),
       id = parts[3];
-    if (path === "/api/users" && method === "POST") {
+    if (path === "/api/profile" && method === "PATCH") {
+      const nickname =
+        typeof body.nickname === "string" ? body.nickname.trim() : "";
+      if (nickname.length > 32)
+        fail(400, "Pseudonim może mieć najwyżej 32 znaki.");
+      if (
+        !["orange", "green", "blue", "purple"].includes(
+          String(body.avatar_color),
+        )
+      )
+        fail(400, "Wybierz dostępny kolor awatara.");
+      statements.push(
+        this.env.DB.prepare(
+          "UPDATE users SET nickname=?, avatar_color=? WHERE id=?",
+        ).bind(nickname, body.avatar_color, user.id),
+        await this.audit(
+          user.id,
+          "profile_edit",
+          user.id,
+          { nickname: user.nickname, avatar_color: user.avatar_color },
+          { nickname, avatar_color: body.avatar_color },
+        ),
+      );
+    } else if (path === "/api/proposals" && method === "POST") {
+      const parsed = new Date(text(body.starts_at, "Termin", 40));
+      if (!Number.isFinite(parsed.getTime()) || parsed.getTime() <= Date.now())
+        fail(400, "Wybierz termin w przyszłości.");
+      const proposalId = crypto.randomUUID();
+      const title = text(body.title, "Nazwa", 100);
+      const location =
+        typeof body.location === "string"
+          ? body.location.trim().slice(0, 100)
+          : "";
+      statements.push(
+        this.env.DB.prepare(
+          "INSERT INTO proposals (id,title,starts_at,location,created_by,created_at) VALUES (?,?,?,?,?,?)",
+        ).bind(proposalId, title, parsed.toISOString(), location, user.id, now),
+        await this.audit(user.id, "proposal_create", proposalId, null, {
+          title,
+          starts_at: parsed.toISOString(),
+          location,
+        }),
+      );
+      result = { ok: true, id: proposalId };
+    } else if (parts[2] === "proposals" && id && method === "DELETE") {
+      const proposal = await this.env.DB.prepare(
+        "SELECT * FROM proposals WHERE id=? AND cancelled=0",
+      )
+        .bind(id)
+        .first<{ created_by: string }>();
+      if (!proposal) fail(404, "Nie znaleziono propozycji.");
+      if (proposal.created_by !== user.id && user.role !== "admin")
+        fail(403, "Tylko autor lub administrator może anulować termin.");
+      statements.push(
+        this.env.DB.prepare("UPDATE proposals SET cancelled=1 WHERE id=?").bind(
+          id,
+        ),
+        await this.audit(user.id, "proposal_cancel", id, proposal, {
+          cancelled: 1,
+        }),
+      );
+    } else if (
+      parts[2] === "proposals" &&
+      id &&
+      parts[4] === "response" &&
+      method === "POST"
+    ) {
+      if (
+        !(await this.env.DB.prepare(
+          "SELECT id FROM proposals WHERE id=? AND cancelled=0",
+        )
+          .bind(id)
+          .first())
+      )
+        fail(404, "Nie znaleziono propozycji.");
+      if (!["yes", "maybe", "no"].includes(String(body.response)))
+        fail(400, "Wybierz odpowiedź.");
+      statements.push(
+        this.env.DB.prepare(
+          "INSERT INTO proposal_responses (proposal_id,user_id,response) VALUES (?,?,?) ON CONFLICT(proposal_id,user_id) DO UPDATE SET response=excluded.response",
+        ).bind(id, user.id, body.response),
+      );
+    } else if (path === "/api/users" && method === "POST") {
       if (user.role !== "admin")
         fail(403, "Tylko administrator dodaje zawodników.");
       try {
@@ -522,7 +616,7 @@ export class League extends DurableObject<Env> {
       };
       statements.push(
         this.env.DB.prepare(
-          "INSERT INTO meetings (id,title,played_at,location,created_by,created_at,participants_json) VALUES (?,?,?,?,?,?,?)",
+          "INSERT INTO meetings (id,title,played_at,location,created_by,created_at,participants_json,tournament) VALUES (?,?,?,?,?,?,?,?)",
         ).bind(
           newId,
           meeting.title,
@@ -531,10 +625,12 @@ export class League extends DurableObject<Env> {
           user.id,
           now,
           JSON.stringify(participants),
+          body.tournament === true ? 1 : 0,
         ),
         await this.audit(user.id, "meeting_create", newId, null, {
           ...meeting,
           participants,
+          tournament: body.tournament === true,
         }),
       );
       result = { ok: true, id: newId };
@@ -597,17 +693,26 @@ export class League extends DurableObject<Env> {
         };
         statements.push(
           this.env.DB.prepare(
-            "UPDATE meetings SET title=?,played_at=?,location=?,participants_json=? WHERE id=?",
+            "UPDATE meetings SET title=?,played_at=?,location=?,participants_json=?,tournament=? WHERE id=?",
           ).bind(
             after.title,
             after.played_at,
             after.location,
             participants ? JSON.stringify(participants) : null,
+            body.tournament === undefined
+              ? before.tournament || 0
+              : body.tournament === true
+                ? 1
+                : 0,
             id,
           ),
           await this.audit(user.id, "meeting_edit", id, before, {
             ...after,
             participants,
+            tournament:
+              body.tournament === undefined
+                ? Boolean(before.tournament)
+                : body.tournament === true,
           }),
         );
       }
