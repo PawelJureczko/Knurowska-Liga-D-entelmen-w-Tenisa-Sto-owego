@@ -84,7 +84,9 @@ Operacje tworzenia/resetu/zmiany haseł i blokady konta są dodatkowo weryfikowa
 
 ## Granice weryfikacji
 
-Nie wykonano jeszcze publikacji na koncie Cloudflare właściciela ani fizycznej instalacji na iOS/Androidzie. Manifest, ikony PNG, Service Worker i obsługa instalacji są w kodzie. Zachowanie systemowej klawiatury telefonu i instalację PWA należy potwierdzić na urządzeniu po wdrożeniu HTTPS. Testy lokalne nie są pomiarem produkcyjnych limitów i opóźnień Cloudflare.
+Publikacja na koncie Cloudflare właściciela zakończona sukcesem: [działająca aplikacja](https://knurowska-liga.jureczko-pawel.workers.dev). Zastosowano migrację nowej bazy D1 i uruchomiono SQLite Durable Object. Potwierdzono HTTP 200 strony i API sesji, HTTP 401 prywatnego rankingu bez logowania, `no-store` API, nagłówki CSP i DENY, manifest, ikony PNG oraz Service Worker. Produkcja nie zawiera fixtures. Pierwsze konto administratora zakłada właściciel, samodzielnie wybierając swoje dane uwierzytelniające.
+
+Nie wykonano fizycznej instalacji na iOS/Androidzie. Manifest, ikony PNG, Service Worker i obsługa instalacji są w kodzie. Zachowanie systemowej klawiatury telefonu i instalację PWA należy potwierdzić na urządzeniu. Testy lokalne nie są pomiarem produkcyjnych limitów i opóźnień Cloudflare.
 
 ## Podgląd
 

@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "league-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "865cea49-ccf3-4323-844a-d264c802dc6e",
       "migrations_dir": "migrations",
     },
   ],

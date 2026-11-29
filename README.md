@@ -2,6 +2,8 @@
 
 Prywatna liga z rankingiem ELO. React + TypeScript, Cloudflare Workers, D1 i jeden SQLite Durable Object. Interfejs po polsku, projektowany na telefon, instalowany jako PWA.
 
+Adres wdrożenia: [knurowska-liga.jureczko-pawel.workers.dev](https://knurowska-liga.jureczko-pawel.workers.dev). Ranking i wyniki wymagają logowania. Pierwszy administrator zakłada konto przez formularz z prywatnym kluczem uruchomienia, przechowywanym lokalnie poza Gitem.
+
 ## Funkcje
 
 - Login i hasło. Tylko administrator zakłada konta. Zawodnik zmienia hasło tymczasowe przy pierwszym logowaniu; administrator może je zresetować.
@@ -47,7 +49,7 @@ Potrzebne jest własne konto Cloudflare. Nie włączaj planu Workers Paid. Darmo
    npx wrangler d1 create league-db
    ```
 
-2. Skopiuj otrzymane `database_id` do `wrangler.jsonc`. Początkowe zera są miejscem na ID, nie prawdziwą bazą. W konfiguracji zostaw `new_sqlite_classes`: ten typ Durable Object jest dostępny na Free.
+2. Skopiuj otrzymane `database_id` do `wrangler.jsonc`. Konfiguracja w repozytorium jest już przypięta do bazy ligi na koncie właściciela; przy instalacji na innym koncie użyj własnego ID. W konfiguracji zostaw `new_sqlite_classes`: ten typ Durable Object jest dostępny na Free.
 
 3. Wygeneruj długi losowy klucz uruchomienia i ustaw go jako sekret (CLI prosi o wartość na stdin):
 
