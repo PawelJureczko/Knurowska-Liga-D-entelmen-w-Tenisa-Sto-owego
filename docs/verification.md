@@ -8,6 +8,7 @@ Sprawdzono 29 listopada 2026 lokalnie w rzeczywistym runtime Cloudflare workerd,
 - Testy ELO i haseł: PASS, 28 testów (`npm test`).
 - Integracja: PASS, 37 sprawdzeń (`npm run test:integration`). Skrypt tworzy świeżą lokalną bazę, uruchamia Worker i usuwa własną bazę po zakończeniu.
 - Build produkcyjny: PASS (`npm run build`).
+- GitHub Actions: PASS, [pierwsze uruchomienie CI](https://github.com/PawelJureczko/Knurowska-Liga-D-entelmen-w-Tenisa-Sto-owego/actions/runs/46266006019) zakończone sukcesem.
 - Instalacja npm: 0 zgłoszonych podatności w momencie instalacji.
 - RWD: PASS, wszystkie 5 widoków przy 320, 390, 768 i 1280 px, szerokość dokumentu równa szerokości viewportu w 20 sprawdzeniach.
 
