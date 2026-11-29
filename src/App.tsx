@@ -25,6 +25,7 @@ import type { Icon } from "@phosphor-icons/react";
 import { api, ApiError } from "./api";
 import { eloDelta, validScore } from "../server/elo";
 import { suggestPair } from "./pairing";
+import { Comparison, Records, SessionInsights } from "./SessionInsights";
 import type {
   LeagueData,
   Meeting,
@@ -339,6 +340,7 @@ export default function App() {
     [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(""),
     [profileId, setProfileId] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
   const [online, setOnline] = useState(navigator.onLine),
     [install, setInstall] = useState<
       (Event & { prompt?: () => Promise<void> }) | null
@@ -381,6 +383,10 @@ export default function App() {
     const id = setTimeout(() => setToast(""), 6500);
     return () => clearTimeout(id);
   }, [toast]);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   useEffect(() => {
     const change = () => setOnline(navigator.onLine);
     const prompt = (event: Event) => {
@@ -432,6 +438,32 @@ export default function App() {
         await saved("Anulowano. Ranking został przeliczony.");
       },
     });
+  }
+  const latestSet = data?.sets.reduce<RatedSet | null>(
+    (latest, set) =>
+      !latest ||
+      set.created_at > latest.created_at ||
+      (set.created_at === latest.created_at && set.id > latest.id)
+        ? set
+        : latest,
+    null,
+  );
+  const undoId =
+    latestSet &&
+    latestSet.created_by === user?.id &&
+    now - Date.parse(latestSet.created_at) >= 0 &&
+    now - Date.parse(latestSet.created_at) < 60_000
+      ? latestSet.id
+      : undefined;
+  async function undoSet(id: string) {
+    try {
+      await api(`/sets/${id}`, { method: "DELETE", body: {} });
+      setToast("Ostatni set cofnięty. Ranking jest aktualny.");
+      await refresh();
+    } catch (error) {
+      await refresh();
+      setError((error as Error).message);
+    }
   }
   if (!session)
     return (
@@ -649,6 +681,8 @@ export default function App() {
                   onCancel={(id) => confirmCancel("meetings", id)}
                   onEditSet={(set) => setModal({ kind: "set", set })}
                   onCancelSet={(id) => confirmCancel("sets", id)}
+                  undoId={undoId}
+                  onUndo={undoSet}
                 />
               )}
               {view === "history" && (
@@ -657,6 +691,8 @@ export default function App() {
                   onAdd={() => setModal({ kind: "set" })}
                   onEdit={(set) => setModal({ kind: "set", set })}
                   onCancel={(id) => confirmCancel("sets", id)}
+                  undoId={undoId}
+                  onUndo={undoSet}
                 />
               )}
               {view === "profile" && selectedProfile && (
@@ -705,6 +741,14 @@ export default function App() {
         <div className="toast" role="status">
           <CheckCircle size={22} weight="fill" />
           <span>{toast}</span>
+          {undoId && toast.startsWith("Set zapisany") && (
+            <button
+              className="button secondary compact"
+              onClick={() => undoSet(undoId)}
+            >
+              Cofnij set
+            </button>
+          )}
           <button
             className="icon-button"
             aria-label="Zamknij powiadomienie"
@@ -1027,12 +1071,14 @@ function SetLine({
   admin = false,
   onEdit,
   onCancel,
+  onUndo,
 }: {
   set: RatedSet;
   users: User[];
   admin?: boolean;
   onEdit?: () => void;
   onCancel?: () => void;
+  onUndo?: () => void;
 }) {
   const a = users.find((u) => u.id === set.player_a)!,
     b = users.find((u) => u.id === set.player_b)!,
@@ -1090,6 +1136,11 @@ function SetLine({
           </button>
         </div>
       )}
+      {onUndo && (
+        <button className="button secondary compact undo-set" onClick={onUndo}>
+          Cofnij set
+        </button>
+      )}
     </div>
   );
 }
@@ -1101,6 +1152,8 @@ function Meetings({
   onCancel,
   onEditSet,
   onCancelSet,
+  undoId,
+  onUndo,
 }: {
   data: LeagueData;
   onNew: () => void;
@@ -1109,6 +1162,8 @@ function Meetings({
   onCancel: (id: string) => void;
   onEditSet: (set: RatedSet) => void;
   onCancelSet: (id: string) => void;
+  undoId?: string;
+  onUndo: (id: string) => void;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null),
     [query, setQuery] = useState("");
@@ -1227,6 +1282,11 @@ function Meetings({
                 </button>
                 {expanded === meeting.id && (
                   <div className="meeting-sets">
+                    <SessionInsights
+                      meeting={meeting}
+                      sets={sets}
+                      data={data}
+                    />
                     {sets.length ? (
                       sets.map((set) => (
                         <SetLine
@@ -1236,6 +1296,9 @@ function Meetings({
                           admin={data.user.role === "admin"}
                           onEdit={() => onEditSet(set)}
                           onCancel={() => onCancelSet(set.id)}
+                          onUndo={
+                            set.id === undoId ? () => onUndo(set.id) : undefined
+                          }
                         />
                       ))
                     ) : (
@@ -1276,11 +1339,15 @@ function History({
   onAdd,
   onEdit,
   onCancel,
+  undoId,
+  onUndo,
 }: {
   data: LeagueData;
   onAdd: () => void;
   onEdit: (set: RatedSet) => void;
   onCancel: (id: string) => void;
+  undoId?: string;
+  onUndo: (id: string) => void;
 }) {
   const [meeting, setMeeting] = useState(""),
     [player, setPlayer] = useState(""),
@@ -1353,6 +1420,7 @@ function History({
                 admin={data.user.role === "admin"}
                 onEdit={() => onEdit(set)}
                 onCancel={() => onCancel(set.id)}
+                onUndo={set.id === undoId ? () => onUndo(set.id) : undefined}
               />
             ))
         ) : (
@@ -1535,6 +1603,8 @@ function Profile({
           </Empty>
         )}
       </section>
+      <Comparison data={data} playerId={player.id} />
+      <Records data={data} />
       {h2h.length > 0 && (
         <section className="panel opponents-panel">
           <div className="section-header">
@@ -2050,7 +2120,7 @@ function SetForm({
       <p className="form-footnote">
         {existing
           ? "Korekta zostanie zapisana w historii zmian."
-          : "Po zapisie wynik może poprawić tylko administrator."}
+          : "Autor może cofnąć ostatni set przez minutę. Późniejsze poprawki wykonuje administrator."}
       </p>
     </form>
   );
@@ -2104,7 +2174,9 @@ function MeetingForm({
           name="title"
           required
           maxLength={100}
-          defaultValue={existing?.title ?? createdAt.toLocaleDateString("pl-PL")}
+          defaultValue={
+            existing?.title ?? createdAt.toLocaleDateString("pl-PL")
+          }
           placeholder="Np. Niedziela przy stole"
         />
       </Field>
@@ -2116,7 +2188,9 @@ function MeetingForm({
           type="datetime-local"
           name="played_at"
           required
-          defaultValue={localTime(existing?.played_at ?? createdAt.toISOString())}
+          defaultValue={localTime(
+            existing?.played_at ?? createdAt.toISOString(),
+          )}
           max={localTime()}
           min="2000-01-01T00:00"
         />

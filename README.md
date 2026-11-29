@@ -9,8 +9,9 @@ Adres wdrożenia: [knurowska-liga.jureczko-pawel.workers.dev](https://knurowska-
 - Login i hasło. Tylko administrator zakłada konta. Zawodnik zmienia hasło tymczasowe przy pierwszym logowaniu; administrator może je zresetować.
 - Ranking i wyniki dostępne wyłącznie po zalogowaniu. Każdy zawodnik tworzy spotkania i dodaje sety dowolnej pary.
 - Sety do 11 z przewagą dwóch punktów, dowolna liczba setów w spotkaniu. Wynik jest sprawdzany również na serwerze.
-- Tylko administrator edytuje i anuluje wyniki oraz spotkania. Anulowanie jest logiczne, a korekty trafiają do dziennika zmian.
-- Ciągły ranking ELO, profile, wykres formy, bilans bezpośredni, historia i filtry.
+- Administrator edytuje i anuluje wyniki oraz spotkania. Autor może też cofnąć ostatni zapisany set przez minutę; serwer sprawdza autora, czas oraz kolejność. Anulowanie jest logiczne, a korekty trafiają do dziennika zmian.
+- Sesje pokazują proponowaną parę, odpoczywających, kolejną sugerowaną parę oraz bilans, zmiany ELO i wyniki. Podsumowanie można pobrać jako grafikę lub udostępnić, jeśli urządzenie na to pozwala.
+- Ciągły ranking ELO, profile, porównanie ELO i bezpośrednich wyników dwóch zawodników, ligowe rekordy i odznaczenia, historia i filtry. Rekordy są obliczane z aktywnych wyników.
 - Starsze wyniki automatycznie przeliczają późniejsze ELO. Żądania mają klucze idempotencji, aby ponowienie nie dodawało drugiego seta.
 - Eksport danych bez haseł i sesji. Wyłączenie konta lub reset hasła natychmiast unieważnia jego sesje.
 

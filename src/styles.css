@@ -2475,3 +2475,76 @@ h3 {
   min-height: 22px;
   accent-color: var(--accent);
 }
+
+/* Session analysis stays compact beside the score list on small screens. */
+.session-insights {
+  display: grid;
+  gap: 1rem;
+  padding: 0 0 1.2rem;
+}
+.insight-section {
+  padding: 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.insight-section h3,
+.insight-section h4 {
+  margin: 0 0 0.7rem;
+}
+.insight-section h4 {
+  margin-top: 1rem;
+}
+.insight-section p {
+  margin: 0.4rem 0;
+}
+.insight-section small {
+  color: var(--muted);
+}
+.insight-list {
+  display: grid;
+  gap: 0.2rem;
+}
+.insight-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.insight-row span {
+  overflow-wrap: anywhere;
+}
+.insight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+.comparison-panel,
+.records-panel {
+  margin-bottom: 1.25rem;
+}
+.comparison-panel .field {
+  max-width: 28rem;
+}
+.comparison-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+}
+.comparison-results {
+  padding-left: 1.2rem;
+  line-height: 1.8;
+}
+.undo-set {
+  margin: 0.5rem;
+}
+@media (max-width: 600px) {
+  .insight-row {
+    display: grid;
+  }
+  .insight-actions .button {
+    flex: 1 1 auto;
+  }
+}

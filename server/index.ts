@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { calculateLeague, validScore } from "./elo";
+import { canUndoSet } from "./undo";
 import {
   digest,
   hashPassword,
@@ -619,10 +620,22 @@ export class League extends DurableObject<Env> {
             .bind(id)
             .first<SetRow>()
         : null;
-      if (id && user.role !== "admin")
-        fail(403, "Tylko administrator edytuje lub anuluje wyniki.");
       if (id && (!before || before.cancelled))
         fail(404, "Nie znaleziono aktywnego seta.");
+      if (id && user.role !== "admin") {
+        const latest = await this.env.DB.prepare(
+          "SELECT s.id FROM sets s JOIN meetings m ON m.id=s.meeting_id WHERE s.cancelled=0 AND m.cancelled=0 ORDER BY s.created_at DESC, s.id DESC LIMIT 1",
+        ).first<{ id: string }>();
+        if (
+          method !== "DELETE" ||
+          !before ||
+          !canUndoSet(before, user.id, latest?.id, Date.now())
+        )
+          fail(
+            403,
+            "Możesz cofnąć tylko ostatni własny set przez minutę od zapisu.",
+          );
+      }
       if (method === "DELETE")
         statements.push(
           this.env.DB.prepare("UPDATE sets SET cancelled=1 WHERE id=?").bind(

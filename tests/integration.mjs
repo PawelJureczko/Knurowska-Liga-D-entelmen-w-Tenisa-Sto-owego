@@ -140,15 +140,18 @@ const key = crypto.randomUUID(),
 const later = await player("/sets", "POST", payload, key);
 check(later.status === 200, "player records set of any pair");
 check(
-  (await player("/sets", "POST", { ...payload, player_a: adminId })).status === 400,
+  (await player("/sets", "POST", { ...payload, player_a: adminId })).status ===
+    400,
   "only session participants may be selected",
 );
 check(
-  (await admin("/meetings/" + meeting2.data.id, "PATCH", {
-    title: "Test: Nowsze spotkanie",
-    played_at: "2026-11-20T17:00:00Z",
-    participants: [adminId, c.data.id],
-  })).status === 400,
+  (
+    await admin("/meetings/" + meeting2.data.id, "PATCH", {
+      title: "Test: Nowsze spotkanie",
+      played_at: "2026-11-20T17:00:00Z",
+      participants: [adminId, c.data.id],
+    })
+  ).status === 400,
   "admin cannot remove participant with recorded sets",
 );
 const duplicate = await player("/sets", "POST", payload, key);
@@ -202,8 +205,27 @@ check(
   "player cannot edit a result",
 );
 check(
-  (await player("/sets/" + early.data.id, "DELETE", {})).status === 403,
-  "player cannot cancel a result",
+  (await player("/sets/" + later.data.id, "DELETE", {})).status === 403,
+  "player cannot undo a result after a newer set",
+);
+const undoCandidate = await player("/sets", "POST", payload);
+check(undoCandidate.status === 200, "player records a set to undo");
+const someoneElses = await admin("/sets", "POST", payload);
+check(
+  (await player("/sets/" + someoneElses.data.id, "DELETE", {})).status === 403,
+  "player cannot undo another author's latest set",
+);
+check(
+  (await admin("/sets/" + someoneElses.data.id, "DELETE", {})).status === 200,
+  "admin can cancel a set as before",
+);
+check(
+  (await player("/sets/" + undoCandidate.data.id, "DELETE", {})).status === 200,
+  "author can undo the most recent set within one minute",
+);
+check(
+  (await player("/sets/" + undoCandidate.data.id, "DELETE", {})).status === 404,
+  "undone set cannot be cancelled twice",
 );
 check(
   (
