@@ -10,6 +10,7 @@ Zadanie Codex Cloud po potwierdzeniu przez użytkownika może sprawdzić listę:
 
 ```bash
 curl --fail-with-body --silent --show-error \
+  -H 'User-Agent: KnurowskaLigaCodex/1.0' \
   -H "Authorization: Bearer $TOURNAMENT_IMPORT_TOKEN" \
   https://knurowska-liga.jureczko-pawel.workers.dev/api/tournament-import
 ```
@@ -24,6 +25,7 @@ Następnie wyślij maksymalnie 20 wydarzeń w żądaniu, używając HTTP secret 
 
 ```bash
 curl --fail-with-body --silent --show-error \
+  -H 'User-Agent: KnurowskaLigaCodex/1.0' \
   -H "Authorization: Bearer $TOURNAMENT_IMPORT_TOKEN" \
   -H 'Content-Type: application/json' \
   --data-binary @/tmp/turnieje.json \
@@ -31,3 +33,5 @@ curl --fail-with-body --silent --show-error \
 ```
 
 Sprawdź `added` w odpowiedzi i ponownie odczytaj kalendarz. Nie wypisuj sekretu, nie włączaj śledzenia poleceń ani logów HTTP. Ze względu na konfigurację sieci dostęp działa przez proxy HTTPS środowiska Codex Cloud.
+
+Nagłówek `User-Agent` identyfikuje klienta i jest potrzebny, ponieważ Cloudflare może blokować domyślną identyfikację bibliotek HTTP na domenie workers.dev. Gdy w kopii chmurowej nie ma tej instrukcji, sprawdź aktualny stan gałęzi `codex/league-app` przed importem; nie resetuj niezatwierdzonych zmian.
