@@ -2067,6 +2067,7 @@ function MeetingForm({
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     key = useRef(crypto.randomUUID());
+  const [createdAt] = useState(() => new Date());
   const [selected, setSelected] = useState<string[] | null>(() =>
     existing?.participants_json
       ? JSON.parse(existing.participants_json)
@@ -2103,7 +2104,7 @@ function MeetingForm({
           name="title"
           required
           maxLength={100}
-          defaultValue={existing?.title || ""}
+          defaultValue={existing?.title ?? createdAt.toLocaleDateString("pl-PL")}
           placeholder="Np. Niedziela przy stole"
         />
       </Field>
@@ -2115,7 +2116,7 @@ function MeetingForm({
           type="datetime-local"
           name="played_at"
           required
-          defaultValue={localTime(existing?.played_at)}
+          defaultValue={localTime(existing?.played_at ?? createdAt.toISOString())}
           max={localTime()}
           min="2000-01-01T00:00"
         />
@@ -2124,7 +2125,7 @@ function MeetingForm({
         <input
           name="location"
           maxLength={100}
-          defaultValue={existing?.location || ""}
+          defaultValue={existing ? existing.location || "" : "Knurów MOSIR"}
           placeholder="Gdzie gramy?"
         />
       </Field>
