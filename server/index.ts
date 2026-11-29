@@ -359,22 +359,33 @@ export class League extends DurableObject<Env> {
     if (user.must_change_password)
       fail(403, "Najpierw zmień hasło tymczasowe.");
     if (path === "/api/data" && method === "GET") {
-      const [users, meetings, sets, proposals, proposalResponses] =
-        await Promise.all([
-          this.env.DB.prepare(
-            `SELECT ${USER_COLUMNS} FROM users ORDER BY created_at,id`,
-          ).all<User>(),
-          this.env.DB.prepare(
-            "SELECT * FROM meetings ORDER BY played_at DESC,created_at DESC,id DESC",
-          ).all<Meeting>(),
-          this.env.DB.prepare(
-            "SELECT * FROM sets ORDER BY position,id",
-          ).all<SetRow>(),
-          this.env.DB.prepare(
-            "SELECT * FROM proposals WHERE cancelled=0 ORDER BY starts_at",
-          ).all(),
-          this.env.DB.prepare("SELECT * FROM proposal_responses").all(),
-        ]);
+      const [
+        users,
+        meetings,
+        sets,
+        proposals,
+        proposalResponses,
+        pauses,
+        announcement,
+      ] = await Promise.all([
+        this.env.DB.prepare(
+          `SELECT ${USER_COLUMNS} FROM users ORDER BY created_at,id`,
+        ).all<User>(),
+        this.env.DB.prepare(
+          "SELECT * FROM meetings ORDER BY played_at DESC,created_at DESC,id DESC",
+        ).all<Meeting>(),
+        this.env.DB.prepare(
+          "SELECT * FROM sets ORDER BY position,id",
+        ).all<SetRow>(),
+        this.env.DB.prepare(
+          "SELECT * FROM proposals WHERE cancelled=0 ORDER BY starts_at",
+        ).all(),
+        this.env.DB.prepare("SELECT * FROM proposal_responses").all(),
+        this.env.DB.prepare("SELECT * FROM meeting_pauses").all(),
+        this.env.DB.prepare(
+          "SELECT message,updated_by,updated_at FROM announcements WHERE id=1",
+        ).first(),
+      ]);
       const calculated = calculateLeague(
         users.results,
         meetings.results,
@@ -389,20 +400,32 @@ export class League extends DurableObject<Env> {
         totalSets: calculated.sets.length,
         proposals: proposals.results,
         proposalResponses: proposalResponses.results,
+        pauses: pauses.results,
+        announcement,
       });
     }
     if (path === "/api/export" && method === "GET") {
       if (user.role !== "admin")
         fail(403, "Eksport jest dostępny tylko dla administratora.");
-      const [users, meetings, sets, audit, proposals, proposalResponses] =
-        await Promise.all([
-          this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users`).all(),
-          this.env.DB.prepare("SELECT * FROM meetings").all(),
-          this.env.DB.prepare("SELECT * FROM sets").all(),
-          this.env.DB.prepare("SELECT * FROM audit ORDER BY id").all(),
-          this.env.DB.prepare("SELECT * FROM proposals").all(),
-          this.env.DB.prepare("SELECT * FROM proposal_responses").all(),
-        ]);
+      const [
+        users,
+        meetings,
+        sets,
+        audit,
+        proposals,
+        proposalResponses,
+        pauses,
+        announcement,
+      ] = await Promise.all([
+        this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users`).all(),
+        this.env.DB.prepare("SELECT * FROM meetings").all(),
+        this.env.DB.prepare("SELECT * FROM sets").all(),
+        this.env.DB.prepare("SELECT * FROM audit ORDER BY id").all(),
+        this.env.DB.prepare("SELECT * FROM proposals").all(),
+        this.env.DB.prepare("SELECT * FROM proposal_responses").all(),
+        this.env.DB.prepare("SELECT * FROM meeting_pauses").all(),
+        this.env.DB.prepare("SELECT * FROM announcements").all(),
+      ]);
       return json(
         {
           format: 1,
@@ -413,6 +436,8 @@ export class League extends DurableObject<Env> {
           audit: audit.results,
           proposals: proposals.results,
           proposalResponses: proposalResponses.results,
+          pauses: pauses.results,
+          announcement: announcement.results,
         },
         200,
         { "Content-Disposition": 'attachment; filename="knurowska-liga.json"' },
@@ -453,7 +478,60 @@ export class League extends DurableObject<Env> {
     let result: Record<string, unknown> = { ok: true };
     const parts = path.split("/"),
       id = parts[3];
-    if (path === "/api/profile" && method === "PATCH") {
+    if (path === "/api/announcement" && method === "PATCH") {
+      if (user.role !== "admin")
+        fail(403, "Tylko administrator zarządza ogłoszeniem.");
+      if (typeof body.message !== "string" || body.message.trim().length > 500)
+        fail(400, "Ogłoszenie może mieć najwyżej 500 znaków.");
+      const message = body.message.trim();
+      const before = await this.env.DB.prepare(
+        "SELECT * FROM announcements WHERE id=1",
+      ).first();
+      statements.push(
+        this.env.DB.prepare(
+          "INSERT INTO announcements (id,message,updated_by,updated_at) VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET message=excluded.message,updated_by=excluded.updated_by,updated_at=excluded.updated_at",
+        ).bind(message, user.id, now),
+        await this.audit(user.id, "announcement_edit", "1", before, {
+          message,
+        }),
+      );
+    } else if (
+      parts[2] === "meetings" &&
+      id &&
+      parts[4] === "pause" &&
+      method === "POST"
+    ) {
+      const meeting = await this.env.DB.prepare(
+        "SELECT participants_json FROM meetings WHERE id=? AND cancelled=0",
+      )
+        .bind(id)
+        .first<{ participants_json: string | null }>();
+      if (!meeting) fail(404, "Nie znaleziono aktywnej sesji.");
+      const playerId = text(body.user_id, "Zawodnik", 40);
+      const player = await this.env.DB.prepare(
+        "SELECT active FROM users WHERE id=?",
+      )
+        .bind(playerId)
+        .first<{ active: number }>();
+      if (
+        !player?.active ||
+        (meeting.participants_json &&
+          !(JSON.parse(meeting.participants_json) as string[]).includes(
+            playerId,
+          ))
+      )
+        fail(400, "Wybierz aktywnego uczestnika sesji.");
+      if (typeof body.paused !== "boolean") fail(400, "Podaj stan pauzy.");
+      statements.push(
+        body.paused
+          ? this.env.DB.prepare(
+              "INSERT OR IGNORE INTO meeting_pauses (meeting_id,user_id) VALUES (?,?)",
+            ).bind(id, playerId)
+          : this.env.DB.prepare(
+              "DELETE FROM meeting_pauses WHERE meeting_id=? AND user_id=?",
+            ).bind(id, playerId),
+      );
+    } else if (path === "/api/profile" && method === "PATCH") {
       const nickname =
         typeof body.nickname === "string" ? body.nickname.trim() : "";
       if (nickname.length > 32)
@@ -715,6 +793,12 @@ export class League extends DurableObject<Env> {
                 : body.tournament === true,
           }),
         );
+        if (participants)
+          statements.push(
+            this.env.DB.prepare(
+              "DELETE FROM meeting_pauses WHERE meeting_id=? AND user_id NOT IN (SELECT value FROM json_each(?))",
+            ).bind(id, JSON.stringify(participants)),
+          );
       }
     } else if (
       (path === "/api/sets" && method === "POST") ||

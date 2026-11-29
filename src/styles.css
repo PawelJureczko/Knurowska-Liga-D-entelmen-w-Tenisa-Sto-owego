@@ -2611,3 +2611,46 @@ h3 {
   color: var(--muted);
   margin-top: 0.2rem;
 }
+
+.announcement {
+  margin-bottom: 1rem;
+  padding: 1rem 1.2rem;
+  border-left: 4px solid var(--accent);
+  background: var(--surface-high);
+  overflow-wrap: anywhere;
+}
+.announcement p {
+  white-space: pre-wrap;
+  margin: 0.45rem 0;
+}
+.announcement small {
+  color: var(--muted);
+}
+.announcement-editor,
+.period-panel {
+  padding: 1.25rem;
+  margin: 1.2rem 0;
+}
+.announcement-editor textarea {
+  width: 100%;
+  min-height: 5rem;
+  padding: 0.75rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--input-border);
+  border-radius: 8px;
+  font: inherit;
+  resize: vertical;
+}
+.announcement-editor .button {
+  margin-top: 0.8rem;
+}
+.pause-list {
+  margin-top: 1rem;
+}
+.pause-list .button {
+  min-width: 6.5rem;
+}
+.pair-history {
+  overflow-wrap: anywhere;
+}

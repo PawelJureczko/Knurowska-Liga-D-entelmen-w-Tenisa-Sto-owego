@@ -11,9 +11,12 @@ Adres wdrożenia: [knurowska-liga.jureczko-pawel.workers.dev](https://knurowska-
 - Sety do 11 z przewagą dwóch punktów, dowolna liczba setów w spotkaniu. Wynik jest sprawdzany również na serwerze.
 - Administrator edytuje i anuluje wyniki oraz spotkania. Autor może też cofnąć ostatni zapisany set przez minutę; serwer sprawdza autora, czas oraz kolejność. Anulowanie jest logiczne, a korekty trafiają do dziennika zmian.
 - Sesje pokazują proponowaną parę, odpoczywających, kolejną sugerowaną parę oraz bilans, zmiany ELO i wyniki. Podsumowanie można pobrać jako grafikę lub udostępnić, jeśli urządzenie na to pozwala.
+- Każdy zalogowany może oznaczyć pauzę uczestnika sesji. Pauza wpływa na podpowiedź pary, ale można ręcznie wybrać dowolnych uczestników. Formularz pokazuje trzy ostatnie sety wybranej pary oraz pozwala zapisać wynik i otworzyć rewanż.
 - Terminarz pozwala zalogowanym graczom proponować przyszłe terminy i deklarować obecność. Nie wysyła powiadomień i nie zmienia wyników. Autor lub administrator może anulować propozycję.
 - Sesja może opcjonalnie mieć tabelę mini turnieju, wyzwania i oś czasu. Mini turniej sumuje wygrane sety sesji; przy remisie liczy mniej porażek, a potem nazwisko. Każdy set nadal wpływa na ciągły ranking ELO.
 - Zawodnik może zmienić własny pseudonim i kolor awatara. Ranking pokazuje rewanż miesiąca; profil zawiera statystyki punktowe.
+- Profil pokazuje historię pozycji przeliczoną wśród obecnie aktywnych zawodników. Strona rankingu podsumowuje bieżący tydzień (od poniedziałku) lub miesiąc i pozwala pobrać albo udostępnić grafikę.
+- Administrator może ustawić ogłoszenie widoczne po zalogowaniu i pobrać aktualne wyniki do CSV; plik CSV jest przeznaczony do odczytu, a nie przywracania bazy.
 - Ciągły ranking ELO, profile, porównanie ELO i bezpośrednich wyników dwóch zawodników, ligowe rekordy i odznaczenia, historia i filtry. Rekordy są obliczane z aktywnych wyników.
 - Starsze wyniki automatycznie przeliczają późniejsze ELO. Żądania mają klucze idempotencji, aby ponowienie nie dodawało drugiego seta.
 - Eksport danych bez haseł i sesji. Wyłączenie konta lub reset hasła natychmiast unieważnia jego sesje.

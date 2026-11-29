@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { LeagueData, Meeting, RatedSet } from "../server/types";
 import { sessionSummary, leagueRecords, earnedBadges } from "./insights";
 import { suggestPair } from "./pairing";
+import { api } from "./api";
 
 const signed = (n: number) =>
   `${n > 0 ? "+" : ""}${n.toFixed(1).replace(".", ",")}`;
@@ -10,10 +11,12 @@ export function SessionInsights({
   meeting,
   sets,
   data,
+  refresh,
 }: {
   meeting: Meeting;
   sets: RatedSet[];
   data: LeagueData;
+  refresh: () => Promise<void>;
 }) {
   const [error, setError] = useState("");
   const name = (id: string) =>
@@ -26,8 +29,10 @@ export function SessionInsights({
     data.users,
     meeting.participants_json ? roster : [],
   );
-  const active = roster.filter((id) =>
-    data.users.some((u) => u.id === id && u.active),
+  const active = roster.filter(
+    (id) =>
+      data.users.some((u) => u.id === id && u.active) &&
+      !data.pauses.some((p) => p.meeting_id === meeting.id && p.user_id === id),
   );
   const next = suggestPair(active, sets);
   const nextAfter =
@@ -41,6 +46,18 @@ export function SessionInsights({
       },
     ]);
   const resting = active.filter((id) => next && !next.includes(id));
+  async function togglePause(id: string, paused: boolean) {
+    setError("");
+    try {
+      await api(`/meetings/${meeting.id}/pause`, {
+        method: "POST",
+        body: { user_id: id, paused },
+      });
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
 
   async function imageBlob() {
     const canvas = document.createElement("canvas");
@@ -137,29 +154,58 @@ export function SessionInsights({
   }
   return (
     <div className="session-insights">
-      {next && (
-        <section className="insight-section">
-          <h3>Kolejka przy stole</h3>
-          <p>
-            Proponowana para:{" "}
-            <strong>
-              {name(next[0])} i {name(next[1])}
-            </strong>
-          </p>
-          <p>
-            {resting.length
-              ? `Odpoczywają: ${resting.map(name).join(", ")}`
-              : "Wszyscy grają."}
-          </p>
-          {nextAfter && (
+      <section className="insight-section">
+        <h3>Kolejka przy stole</h3>
+        {next ? (
+          <>
             <p>
-              Potem, jeśli zagracie tę parę: {name(nextAfter[0])} i{" "}
-              {name(nextAfter[1])}
+              Proponowana para:{" "}
+              <strong>
+                {name(next[0])} i {name(next[1])}
+              </strong>
             </p>
-          )}
-          <small>To podpowiedź. Skład seta można zmienić.</small>
-        </section>
-      )}
+            <p>
+              {resting.length
+                ? `Odpoczywają: ${resting.map(name).join(", ")}`
+                : "Wszyscy grają."}
+            </p>
+            {nextAfter && (
+              <p>
+                Potem, jeśli zagracie tę parę: {name(nextAfter[0])} i{" "}
+                {name(nextAfter[1])}
+              </p>
+            )}
+            <small>To podpowiedź. Skład seta można zmienić.</small>
+          </>
+        ) : (
+          <p>
+            Do podpowiedzi potrzeba co najmniej dwóch dostępnych zawodników.
+          </p>
+        )}
+        <div className="pause-list">
+          {roster
+            .filter((id) => data.users.some((u) => u.id === id && u.active))
+            .map((id) => {
+              const paused = data.pauses.some(
+                (p) => p.meeting_id === meeting.id && p.user_id === id,
+              );
+              return (
+                <div className="insight-row" key={id}>
+                  <span>
+                    {name(id)} {paused && "· przerwa"}
+                  </span>
+                  <button
+                    className="button secondary compact"
+                    onClick={() => togglePause(id, !paused)}
+                  >
+                    {paused ? "Wraca do gry" : "Pauza"}
+                  </button>
+                </div>
+              );
+            })}
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </section>
       {sets.length > 0 && (
         <section className="insight-section">
           <h3>Podsumowanie sesji</h3>

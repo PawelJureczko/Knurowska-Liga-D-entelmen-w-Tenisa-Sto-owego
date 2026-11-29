@@ -28,6 +28,8 @@ import { suggestPair } from "./pairing";
 import { Comparison, Records, SessionInsights } from "./SessionInsights";
 import { Calendar } from "./Calendar";
 import { Rematch, PointStats, SessionExtras } from "./Extras";
+import { resultsCsv } from "./csv";
+import { PeriodicSummary, PositionHistory } from "./PeriodicSummary";
 import type {
   LeagueData,
   Meeting,
@@ -661,6 +663,15 @@ export default function App() {
             </div>
           )}
           <ErrorMessage message={error} />
+          {data?.announcement?.message && (
+            <section className="announcement" aria-label="Ogłoszenie ligi">
+              <strong>Ogłoszenie ligi</strong>
+              <p>{data.announcement.message}</p>
+              <small>
+                Aktualizacja: {dateLabel(data.announcement.updated_at, true)}
+              </small>
+            </section>
+          )}
           {!data ? (
             <div className="page-loading" role="status">
               {loading ? (
@@ -717,6 +728,7 @@ export default function App() {
               {view === "admin" && isAdmin && (
                 <Admin
                   data={data}
+                  refresh={refresh}
                   onNew={() => setModal({ kind: "user" })}
                   onReset={(target) =>
                     setModal({ kind: "reset", user: target })
@@ -1087,6 +1099,7 @@ function Ranking({
         </section>
       </div>
       <Rematch data={data} />
+      <PeriodicSummary data={data} />
     </>
   );
 }
@@ -1314,6 +1327,7 @@ function Meetings({
                       meeting={meeting}
                       sets={sets}
                       data={data}
+                      refresh={refresh}
                     />
                     <SessionExtras meeting={meeting} sets={sets} data={data} />
                     {sets.length ? (
@@ -1641,6 +1655,7 @@ function Profile({
         )}
       </section>
       <Comparison data={data} playerId={player.id} />
+      <PositionHistory data={data} player={player} />
       <PointStats data={data} player={player} />
       <Records data={data} />
       {h2h.length > 0 && (
@@ -1674,13 +1689,65 @@ function Profile({
     </>
   );
 }
+function AnnouncementEditor({
+  data,
+  refresh,
+}: {
+  data: LeagueData;
+  refresh: () => Promise<void>;
+}) {
+  const [message, setMessage] = useState(data.announcement?.message || "");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/announcement", { method: "PATCH", body: { message } });
+      await refresh();
+      setNotice(
+        message.trim() ? "Ogłoszenie zapisane." : "Ogłoszenie usunięte.",
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="panel announcement-editor" onSubmit={submit}>
+      <h2>Ogłoszenie ligi</h2>
+      <p>
+        Widoczne dla zalogowanych. Wyczyść pole i zapisz, aby usunąć ogłoszenie.
+      </p>
+      <Field label="Treść">
+        <textarea
+          value={message}
+          maxLength={500}
+          rows={3}
+          onChange={(e) => setMessage(e.target.value)}
+        />
+      </Field>
+      <ErrorMessage message={error} />
+      {notice && <p role="status">{notice}</p>}
+      <button className="button secondary compact" disabled={busy}>
+        Zapisz ogłoszenie
+      </button>
+    </form>
+  );
+}
 function Admin({
   data,
+  refresh,
   onNew,
   onReset,
   onToggle,
 }: {
   data: LeagueData;
+  refresh: () => Promise<void>;
   onNew: () => void;
   onReset: (user: User) => void;
   onToggle: (user: User) => void;
@@ -1704,6 +1771,7 @@ function Admin({
     user_active: "Zmieniono dostęp",
     password_reset: "Zresetowano hasło",
     password_change: "Zmieniono hasło",
+    announcement_edit: "Zmieniono ogłoszenie",
   };
   async function showAudit() {
     try {
@@ -1747,6 +1815,7 @@ function Admin({
         Konta, dostęp i historia zmian pod Twoją kontrolą.
       </PageHeading>
       <ErrorMessage message={error} />
+      <AnnouncementEditor data={data} refresh={refresh} />
       <section className="panel">
         <div className="section-header">
           <h2>Zawodnicy</h2>
@@ -1803,6 +1872,23 @@ function Admin({
           </p>
           <button className="button secondary" onClick={download}>
             Pobierz dane JSON
+          </button>
+          <button
+            className="button secondary"
+            onClick={() => {
+              const url = URL.createObjectURL(
+                new Blob([resultsCsv(data)], {
+                  type: "text/csv;charset=utf-8",
+                }),
+              );
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "wyniki-ligi.csv";
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 10000);
+            }}
+          >
+            Pobierz wyniki CSV
           </button>
         </section>
         <section className="panel tool-panel">
@@ -1891,7 +1977,13 @@ function SetForm({
   ) =>
     suggestPair(
       participantsFor(meetingId)
-        .filter((u) => u.active)
+        .filter(
+          (u) =>
+            u.active &&
+            !data.pauses.some(
+              (p) => p.meeting_id === meetingId && p.user_id === u.id,
+            ),
+        )
         .map((u) => u.id),
       [...data.sets.filter((s) => s.meeting_id === meetingId), ...extra],
     );
@@ -1963,9 +2055,10 @@ function SetForm({
       fingerprint = JSON.stringify(body);
     if (submission.current?.fingerprint !== fingerprint)
       submission.current = { fingerprint, key: crypto.randomUUID() };
-    const again =
-      (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
-      "next";
+    const submitAction = (
+      event.nativeEvent as SubmitEvent
+    ).submitter?.getAttribute("value");
+    const again = submitAction === "next" || submitAction === "rematch";
     try {
       const result = await api<{ historical: boolean }>(
         existing ? `/sets/${existing.id}` : "/sets",
@@ -1991,7 +2084,7 @@ function SetForm({
               ) + 1,
           },
         ]);
-        if (nextPair) {
+        if (nextPair && submitAction !== "rematch") {
           setA(nextPair[0]);
           setB(nextPair[1]);
         }
@@ -2057,14 +2150,18 @@ function SetForm({
       )}
       {!existing && activeUsers.length >= 2 && (
         <p className="score-rule">
-          Proponowana para uwzględnia rozegrane sety. Możesz wybrać innych
-          zawodników.
+          {initialPair
+            ? "Proponowana para uwzględnia rozegrane sety i pauzy. Możesz wybrać innych zawodników."
+            : "Mniej niż dwóch zawodników jest dostępnych bez pauzy. Możesz wybrać parę ręcznie."}
         </p>
       )}
       <div className="score-form">
         <div>
           <Field label="Zawodnik">
             <select value={a} onChange={(e) => setA(e.target.value)} required>
+              <option value="" disabled>
+                Wybierz zawodnika
+              </option>
               {activeUsers.map((u) => (
                 <option key={u.id} value={u.id} disabled={u.id === b}>
                   {u.name}
@@ -2095,6 +2192,9 @@ function SetForm({
         <div>
           <Field label="Przeciwnik">
             <select value={b} onChange={(e) => setB(e.target.value)} required>
+              <option value="" disabled>
+                Wybierz zawodnika
+              </option>
               {activeUsers.map((u) => (
                 <option key={u.id} value={u.id} disabled={u.id === a}>
                   {u.name}
@@ -2120,6 +2220,31 @@ function SetForm({
           </Field>
         </div>
       </div>
+      {a && b && (
+        <div className="inline-info pair-history">
+          <span>
+            <strong>Ostatnie sety tej pary</strong>
+            <br />
+            {(() => {
+              const recent = data.sets
+                .filter(
+                  (s) =>
+                    [s.player_a, s.player_b].includes(a) &&
+                    [s.player_a, s.player_b].includes(b),
+                )
+                .slice(0, 3);
+              return recent.length
+                ? recent
+                    .map(
+                      (s) =>
+                        `${data.users.find((u) => u.id === s.player_a)?.name || "Zawodnik"} ${s.score_a}:${s.score_b} ${data.users.find((u) => u.id === s.player_b)?.name || "Zawodnik"}`,
+                    )
+                    .join(" · ")
+                : "Ta para jeszcze nie grała.";
+            })()}
+          </span>
+        </div>
+      )}
       <p className="score-rule">
         Do 11 punktów, z przewagą dwóch. Np. 11:8, 12:10, 15:13.
       </p>
@@ -2168,6 +2293,16 @@ function SetForm({
             disabled={busy || !a || !b}
           >
             Zapisz i dodaj kolejny
+          </button>
+        )}
+        {!existing && (
+          <button
+            className="button secondary"
+            type="submit"
+            value="rematch"
+            disabled={busy || !a || !b}
+          >
+            Zapisz i rewanż
           </button>
         )}
       </div>

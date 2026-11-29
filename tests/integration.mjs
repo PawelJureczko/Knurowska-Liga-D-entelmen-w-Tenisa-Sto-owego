@@ -205,6 +205,56 @@ check(
     .tournament === 1,
   "optional tournament setting persists",
 );
+check(
+  (
+    await player(`/meetings/${meeting2.data.id}/pause`, "POST", {
+      user_id: c.data.id,
+      paused: true,
+    })
+  ).status === 200,
+  "participants can pause a player in the session",
+);
+check(
+  (await admin("/data")).data.pauses.some(
+    (p) => p.meeting_id === meeting2.data.id && p.user_id === c.data.id,
+  ),
+  "pause is visible to all participants",
+);
+check(
+  (
+    await player(`/meetings/${meeting2.data.id}/pause`, "POST", {
+      user_id: adminId,
+      paused: true,
+    })
+  ).status === 400,
+  "players outside the session cannot be paused",
+);
+check(
+  (
+    await admin(`/meetings/${meeting2.data.id}/pause`, "POST", {
+      user_id: c.data.id,
+      paused: false,
+    })
+  ).status === 200 &&
+    !(await admin("/data")).data.pauses.some(
+      (p) => p.meeting_id === meeting2.data.id && p.user_id === c.data.id,
+    ),
+  "a paused player can return",
+);
+check(
+  (await player("/announcement", "PATCH", { message: "Test" })).status === 403,
+  "only administrator can publish announcement",
+);
+check(
+  (await admin("/announcement", "PATCH", { message: "Gramy o 18" })).status ===
+    200 && (await player("/data")).data.announcement.message === "Gramy o 18",
+  "announcement is shared with logged-in players",
+);
+check(
+  (await admin("/announcement", "PATCH", { message: "" })).status === 200 &&
+    (await player("/data")).data.announcement.message === "",
+  "administrator can clear announcement",
+);
 const key = crypto.randomUUID(),
   payload = {
     meeting_id: meeting2.data.id,

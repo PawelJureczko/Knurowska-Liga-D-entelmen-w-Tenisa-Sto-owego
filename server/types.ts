@@ -71,4 +71,10 @@ export type LeagueData = {
   totalSets: number;
   proposals: Proposal[];
   proposalResponses: ProposalResponse[];
+  pauses: { meeting_id: string; user_id: string }[];
+  announcement: {
+    message: string;
+    updated_by: string;
+    updated_at: string;
+  } | null;
 };
