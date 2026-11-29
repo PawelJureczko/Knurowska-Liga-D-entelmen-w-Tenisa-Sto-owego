@@ -19,6 +19,8 @@ describe("cloud tournament import", () => {
     expect(validCandidate({ ...event, source_url: "http://example.org" })).toBe(
       false,
     );
+    expect(validCandidate({ ...event, verification: "verified" })).toBe(true);
+    expect(validCandidate({ ...event, verification: "bad" })).toBe(false);
   });
   it("rejects unauthenticated requests before accessing the database", async () => {
     const prepare = vi.fn();

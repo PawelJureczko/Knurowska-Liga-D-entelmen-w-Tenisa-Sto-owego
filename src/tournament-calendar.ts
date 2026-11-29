@@ -9,6 +9,7 @@ export type Tournament = {
   evidence: string;
   discovered_at: string;
   updated_at: string;
+  verification?: "verified" | "unverified";
 };
 const escape = (s: string) =>
   s
@@ -39,7 +40,7 @@ export function tournamentIcs(event: Tournament, now = new Date()) {
     `DTEND;VALUE=DATE:${end}`,
     `SUMMARY:${escape(event.title)}`,
     `LOCATION:${escape(event.location)}`,
-    `DESCRIPTION:${escape(`Sprawdź informacje i warunki zapisów u organizatora: ${event.source_url}. Godzina do potwierdzenia.`)}`,
+    `DESCRIPTION:${escape(`${event.verification === "verified" ? "Wydarzenie potwierdzone" : "Wydarzenie niepotwierdzone — sprawdź datę i rok u organizatora"}. ${event.evidence}\nŹródło wydarzenia: ${event.source_url}\nGodzina do potwierdzenia.`)}`,
     `URL:${event.source_url}`,
     "END:VEVENT",
     "END:VCALENDAR",

@@ -8,11 +8,18 @@ type Candidate = {
   source_url: string;
   source_name: string;
   evidence: string;
+  verification?: "verified" | "unverified";
 };
 
 export function validCandidate(value: unknown): value is Candidate {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const c = value as Record<string, unknown>;
+  if (
+    c.verification !== undefined &&
+    c.verification !== "verified" &&
+    c.verification !== "unverified"
+  )
+    return false;
   const limited = (key: string, max: number) =>
     typeof c[key] === "string" && !!c[key].trim() && c[key].length <= max;
   if (
@@ -64,7 +71,7 @@ export async function tournamentImport(
   if (request.method === "GET") {
     const rows = await db
       .prepare(
-        "SELECT id, title, location, event_date, event_time, source_url, source_name, evidence FROM tournaments WHERE event_date >= ? ORDER BY event_date,title LIMIT 500",
+        "SELECT id, title, location, event_date, event_time, source_url, source_name, evidence, verification FROM tournaments WHERE event_date >= ? ORDER BY event_date,title LIMIT 500",
       )
       .bind(new Date().toISOString().slice(0, 10))
       .all();
@@ -100,7 +107,7 @@ export async function tournamentImport(
       const id = await digest(`${c.source_url}|${c.event_date}`);
       return db
         .prepare(
-          "INSERT INTO tournaments (id,source_url,source_name,title,location,event_date,event_time,evidence,discovered_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+          "INSERT INTO tournaments (id,source_url,source_name,title,location,event_date,event_time,evidence,discovered_at,updated_at,verification) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
         )
         .bind(
           id,
@@ -113,6 +120,7 @@ export async function tournamentImport(
           c.evidence.trim(),
           now,
           now,
+          c.verification ?? "unverified",
         );
     }),
   );

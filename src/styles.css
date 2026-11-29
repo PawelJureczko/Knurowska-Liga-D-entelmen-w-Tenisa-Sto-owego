@@ -2660,6 +2660,10 @@ h3 {
 .tournament-empty {
   padding: 1.25rem;
 }
+.tournaments-calendar {
+  width: min(100%, 720px);
+  margin-inline: auto;
+}
 .tournament-month {
   display: flex;
   align-items: center;
@@ -2727,6 +2731,21 @@ h3 {
 }
 .tournament-card h2 {
   margin: 0.4rem 0;
+}
+.tournament-verification {
+  display: inline-block;
+  padding: 0.3rem 0.6rem;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.tournament-verification.verified {
+  background: #163c2b;
+  color: #a9f0c4;
+}
+.tournament-verification.unverified {
+  background: #353b38;
+  color: #e5ebe7;
 }
 .tournament-date {
   color: var(--accent);

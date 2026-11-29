@@ -153,9 +153,9 @@ export function Tournaments({ user, users }: { user: User; users: User[] }) {
         )}
       </section>
       <p className="inline-info">
-        Dane automatycznie odczytuje AI z wybranych źródeł. Sprawdź datę,
-        godzinę i warunki u organizatora. „Biorę udział” to deklaracja w lidze,
-        nie zgłoszenie na turniej.
+        Potwierdzone wydarzenia są oznaczone na zielono, niepotwierdzone na
+        szaro. Sprawdź datę, godzinę i warunki u organizatora. „Biorę udział” to
+        deklaracja w lidze, nie zgłoszenie na turniej.
       </p>
       {data?.scan ? (
         <p className="scan-status">
@@ -188,6 +188,13 @@ export function Tournaments({ user, users }: { user: User; users: User[] }) {
               const attending = attendees.some((r) => r.user_id === user.id);
               return (
                 <article key={event.id} className="panel tournament-card">
+                  <span
+                    className={`tournament-verification ${event.verification === "verified" ? "verified" : "unverified"}`}
+                  >
+                    {event.verification === "verified"
+                      ? "Potwierdzone"
+                      : "Niepotwierdzone"}
+                  </span>
                   <div className="tournament-date">
                     {new Date(
                       `${event.event_date}T12:00:00`,
@@ -200,9 +207,7 @@ export function Tournaments({ user, users }: { user: User; users: User[] }) {
                   </div>
                   <h2>{event.title}</h2>
                   <p>{event.location} · Godzina do potwierdzenia</p>
-                  <p className="tournament-evidence">
-                    W źródle: „{event.evidence}”
-                  </p>
+                  <p className="tournament-evidence">{event.evidence}</p>
                   <a
                     href={event.source_url}
                     target="_blank"

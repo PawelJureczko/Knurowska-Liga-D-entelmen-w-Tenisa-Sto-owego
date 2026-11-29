@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { groundedDate, parsePingpongCalendar, validateCandidate } from "../server/tournament-scan";
+import {
+  groundedDate,
+  parsePingpongCalendar,
+  validateCandidate,
+} from "../server/tournament-scan";
 import { tournamentIcs } from "../src/tournament-calendar";
 const text =
   "Zapraszamy na Otwarty Turniej Tenisa Stołowego. 15 grudnia 2026 w Knurów odbędzie się turniej.";
@@ -61,6 +65,7 @@ describe("eksport ICS", () => {
         evidence: "cytat",
         discovered_at: "",
         updated_at: "",
+        verification: "unverified",
       },
       new Date("2026-11-29T12:00:00Z"),
     );
@@ -68,6 +73,8 @@ describe("eksport ICS", () => {
     expect(result).toContain("DTEND;VALUE=DATE:20270101\r\n");
     expect(result).toContain("SUMMARY:Turniej\\, finał\r\n");
     expect(result).not.toContain("DTSTART;TZID");
+    expect(result).toContain("Wydarzenie niepotwierdzone");
+    expect(result).toContain("https://example.org/event");
   });
 });
 
@@ -82,6 +89,11 @@ describe("terminarz PingPong.pl", () => {
       { title: "Turniej Deblowy", location: "Tychy", event_date: "2026-12-03" },
     ]);
     expect(parsePingpongCalendar(page, "2027-01-01")).toEqual([]);
-    expect(parsePingpongCalendar(page.replace("2026 r.", "nieznany rok"), "2026-11-29")).toEqual([]);
+    expect(
+      parsePingpongCalendar(
+        page.replace("2026 r.", "nieznany rok"),
+        "2026-11-29",
+      ),
+    ).toEqual([]);
   });
 });
