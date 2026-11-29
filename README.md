@@ -121,6 +121,12 @@ npx wrangler d1 export league-db --remote --output .local/league-backup.sql
 
 Utwórz wcześniej katalog `.local`. Plik SQL zawiera też hashe haseł, więc przechowuj go prywatnie. Nie commituj kopii. Przywracanie wykonuj najpierw do nowej bazy i zweryfikuj przed przełączeniem `database_id`. D1 Free udostępnia również Time Travel w oknie 7 dni.
 
+## Kalendarium turniejów
+
+Cron od poniedziałku do czwartku o 05:00 UTC sprawdza kolejne grupy źródeł: publiczne wpisy Śląskiego Związku Tenisa Stołowego, Śląskiego TKKF oraz MOSiR-ów w Knurowie, Łaziskach Górnych, Żorach, Mikołowie i Radzionkowie, a także terminarz PingPong.pl (dostępny przez HTTP). Terminarz jest analizowany bez AI; Workers AI analizuje najwyżej dwa nowe lub zmienione wpisy podczas jednego sprawdzenia, a więc łącznie najwyżej osiem w tygodniu. To ograniczony zestaw źródeł i nie obejmuje wszystkich turniejów w województwie. Automatyczna analiza może również pominąć wydarzenie; źródło należy sprawdzić przed wyjazdem. Status ostatniego sprawdzenia widać w kalendarium.
+
+Przycisk udziału informuje pozostałych zalogowanych graczy, ale nie zapisuje do organizatora. Plik ICS zawiera wydarzenie całodniowe: godzinę i zasady zgłoszenia trzeba sprawdzić u organizatora. Workers AI ma darmowy limit dobowy współdzielony z pozostałymi aplikacjami na koncie; po jego przekroczeniu na planie Free kolejne wywołania zakończą się błędem do odnowienia limitu.
+
 ## Dokumentacja
 
 - [Decyzje interfejsu](docs/ui-decisions.md)

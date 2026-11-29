@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from "react";
 import {
   ArrowClockwise,
   CalendarBlank,
+  CalendarDots,
   ChartLineUp,
   CheckCircle,
   DownloadSimple,
@@ -30,6 +31,7 @@ import { Calendar } from "./Calendar";
 import { Rematch, PointStats, SessionExtras } from "./Extras";
 import { resultsCsv } from "./csv";
 import { PeriodicSummary, PositionHistory } from "./PeriodicSummary";
+import { Tournaments } from "./Tournaments";
 import type {
   LeagueData,
   Meeting,
@@ -38,7 +40,8 @@ import type {
   User,
 } from "../server/types";
 const LEAGUE = "Knurowska Liga Dżentelmenów Tenisa Stołowego";
-type View = "ranking" | "meetings" | "history" | "profile" | "admin";
+type View =
+  "ranking" | "meetings" | "history" | "profile" | "admin" | "tournaments";
 type ModalState =
   | { kind: "set"; set?: RatedSet; meetingId?: string }
   | { kind: "meeting"; meeting?: Meeting }
@@ -526,6 +529,7 @@ export default function App() {
   const nav: { id: View; label: string; icon: Icon }[] = [
     { id: "ranking", label: "Ranking", icon: Trophy },
     { id: "meetings", label: "Sesje", icon: CalendarBlank },
+    { id: "tournaments", label: "Turnieje", icon: CalendarDots },
     { id: "history", label: "Wyniki", icon: ListNumbers },
     { id: "profile", label: "Moja forma", icon: ChartLineUp },
     ...(isAdmin
@@ -706,6 +710,9 @@ export default function App() {
                   onUndo={undoSet}
                   refresh={refresh}
                 />
+              )}
+              {view === "tournaments" && (
+                <Tournaments user={data.user} users={data.users} />
               )}
               {view === "history" && (
                 <History

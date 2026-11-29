@@ -3,6 +3,8 @@
   "name": "knurowska-liga",
   "main": "server/index.ts",
   "compatibility_date": "2026-11-29",
+  "ai": { "binding": "AI" },
+  "triggers": { "crons": ["0 5 * * 1-4"] },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

@@ -43,6 +43,10 @@ function check(condition, message) {
   console.log(`PASS ${message}`);
 }
 check((await guest("/data")).status === 401, "ranking requires login");
+check(
+  (await guest("/tournaments")).status === 401,
+  "tournament calendar requires login",
+);
 const setup = await admin("/setup", "POST", {
   token: setupToken,
   username: "test-admin",
@@ -103,6 +107,42 @@ check(
     })
   ).status === 200,
   "player changes temporary password",
+);
+check(
+  (await player("/tournaments")).data.events.some(
+    (e) => e.id === "fixture-tournament",
+  ),
+  "logged-in player can see tournament calendar",
+);
+check(
+  (
+    await player("/tournaments/fixture-tournament/attendance", "POST", {
+      attending: true,
+    })
+  ).status === 200,
+  "player can declare participation",
+);
+check(
+  (await admin("/tournaments")).data.attendance.some(
+    (a) => a.tournament_id === "fixture-tournament" && a.user_id === b.data.id,
+  ),
+  "participation is visible to other users",
+);
+check(
+  (
+    await player("/tournaments/fixture-tournament/attendance", "POST", {
+      attending: false,
+    })
+  ).status === 200 &&
+    !(await admin("/tournaments")).data.attendance.some(
+      (a) => a.user_id === b.data.id,
+    ),
+  "player can withdraw own participation",
+);
+check(
+  (await player("/tournaments/missing/attendance", "POST", { attending: true }))
+    .status === 404,
+  "attendance requires existing tournament",
 );
 check(
   (

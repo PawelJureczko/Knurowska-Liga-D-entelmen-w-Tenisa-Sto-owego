@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { calculateLeague, validScore } from "./elo";
 import { canUndoSet } from "./undo";
+import { scanTournaments } from "./tournament-scan";
 import {
   digest,
   hashPassword,
@@ -14,6 +15,7 @@ interface Env {
   DB: D1Database;
   LEAGUE: DurableObjectNamespace<League>;
   ASSETS: Fetcher;
+  AI: Ai;
   SETUP_TOKEN?: string;
 }
 const USER_COLUMNS =
@@ -79,6 +81,9 @@ function security(response: Response): Response {
   return result;
 }
 export default {
+  async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(env.LEAGUE.getByName("tournament-scanner").runTournamentScan());
+  },
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
       const path = new URL(request.url).pathname;
@@ -98,6 +103,9 @@ export default {
   },
 };
 export class League extends DurableObject<Env> {
+  async runTournamentScan(): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(() => scanTournaments(this.env));
+  }
   async participants(
     value: unknown,
     previous: string | null = null,
@@ -404,6 +412,26 @@ export class League extends DurableObject<Env> {
         announcement,
       });
     }
+    if (path === "/api/tournaments" && method === "GET") {
+      const [events, attendance, scan] = await Promise.all([
+        this.env.DB.prepare(
+          "SELECT * FROM tournaments WHERE event_date>=? ORDER BY event_date,title LIMIT 250",
+        )
+          .bind(new Date().toISOString().slice(0, 10))
+          .all(),
+        this.env.DB.prepare(
+          "SELECT tournament_id,user_id FROM tournament_attendance",
+        ).all(),
+        this.env.DB.prepare(
+          "SELECT last_attempt,last_success,status,message FROM tournament_scan_status WHERE id=1",
+        ).first(),
+      ]);
+      return json({
+        events: events.results,
+        attendance: attendance.results,
+        scan,
+      });
+    }
     if (path === "/api/export" && method === "GET") {
       if (user.role !== "admin")
         fail(403, "Eksport jest dostępny tylko dla administratora.");
@@ -416,6 +444,8 @@ export class League extends DurableObject<Env> {
         proposalResponses,
         pauses,
         announcement,
+        tournaments,
+        tournamentAttendance,
       ] = await Promise.all([
         this.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users`).all(),
         this.env.DB.prepare("SELECT * FROM meetings").all(),
@@ -425,6 +455,8 @@ export class League extends DurableObject<Env> {
         this.env.DB.prepare("SELECT * FROM proposal_responses").all(),
         this.env.DB.prepare("SELECT * FROM meeting_pauses").all(),
         this.env.DB.prepare("SELECT * FROM announcements").all(),
+        this.env.DB.prepare("SELECT * FROM tournaments").all(),
+        this.env.DB.prepare("SELECT * FROM tournament_attendance").all(),
       ]);
       return json(
         {
@@ -438,6 +470,8 @@ export class League extends DurableObject<Env> {
           proposalResponses: proposalResponses.results,
           pauses: pauses.results,
           announcement: announcement.results,
+          tournaments: tournaments.results,
+          tournamentAttendance: tournamentAttendance.results,
         },
         200,
         { "Content-Disposition": 'attachment; filename="knurowska-liga.json"' },
@@ -478,7 +512,30 @@ export class League extends DurableObject<Env> {
     let result: Record<string, unknown> = { ok: true };
     const parts = path.split("/"),
       id = parts[3];
-    if (path === "/api/announcement" && method === "PATCH") {
+    if (
+      parts[2] === "tournaments" &&
+      id &&
+      parts[4] === "attendance" &&
+      method === "POST"
+    ) {
+      if (
+        !(await this.env.DB.prepare("SELECT id FROM tournaments WHERE id=?")
+          .bind(id)
+          .first())
+      )
+        fail(404, "Nie znaleziono turnieju.");
+      if (typeof body.attending !== "boolean")
+        fail(400, "Wybierz deklarację udziału.");
+      statements.push(
+        body.attending
+          ? this.env.DB.prepare(
+              "INSERT OR IGNORE INTO tournament_attendance (tournament_id,user_id) VALUES (?,?)",
+            ).bind(id, user.id)
+          : this.env.DB.prepare(
+              "DELETE FROM tournament_attendance WHERE tournament_id=? AND user_id=?",
+            ).bind(id, user.id),
+      );
+    } else if (path === "/api/announcement" && method === "PATCH") {
       if (user.role !== "admin")
         fail(403, "Tylko administrator zarządza ogłoszeniem.");
       if (typeof body.message !== "string" || body.message.trim().length > 500)

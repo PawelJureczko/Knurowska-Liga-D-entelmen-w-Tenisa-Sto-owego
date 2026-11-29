@@ -33,6 +33,22 @@ const migration = spawnSync(
   { stdio: "inherit", env },
 );
 if (migration.status) process.exit(migration.status);
+const fixture = spawnSync(
+  process.execPath,
+  [
+    wrangler,
+    "d1",
+    "execute",
+    "league-db",
+    "--local",
+    "--persist-to",
+    storage,
+    "--command",
+    "INSERT INTO tournaments (id,source_url,source_name,title,location,event_date,evidence,discovered_at,updated_at) VALUES ('fixture-tournament','https://example.org/event','Test','Testowy turniej','Knurów','2099-12-31','Testowe źródło','2026-01-01','2026-01-01')",
+  ],
+  { stdio: "inherit", env },
+);
+if (fixture.status) process.exit(fixture.status);
 const server = spawn(
   process.execPath,
   [

@@ -2654,3 +2654,100 @@ h3 {
 .pair-history {
   overflow-wrap: anywhere;
 }
+
+.tournaments-calendar,
+.tournament-card,
+.tournament-empty {
+  padding: 1.25rem;
+}
+.tournament-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.tournament-month h2 {
+  margin: 0;
+  text-align: center;
+  text-transform: capitalize;
+}
+.tournament-month .button {
+  min-width: 44px;
+  font-size: 1.5rem;
+}
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.3rem;
+  margin-bottom: 0.8rem;
+}
+.calendar-weekday {
+  text-align: center;
+  color: var(--muted);
+  padding: 0.4rem 0;
+  font-size: 0.8rem;
+}
+.calendar-day {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.calendar-day.has-events {
+  border-color: var(--accent);
+}
+.calendar-day.selected {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.calendar-day small {
+  font-size: 0.65rem;
+  font-weight: bold;
+}
+.scan-status {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.tournament-list {
+  display: grid;
+  gap: 1rem;
+}
+.tournament-card {
+  overflow-wrap: anywhere;
+}
+.tournament-card h2 {
+  margin: 0.4rem 0;
+}
+.tournament-date {
+  color: var(--accent);
+  font-weight: 700;
+}
+.tournament-evidence {
+  color: var(--muted);
+}
+.tournament-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+@media (max-width: 374px) {
+  .calendar-grid {
+    gap: 2px;
+  }
+  .calendar-day {
+    min-height: 42px;
+  }
+  .tournament-actions .button {
+    width: 100%;
+  }
+}
