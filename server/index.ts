@@ -97,6 +97,30 @@ export default {
   },
 };
 export class League extends DurableObject<Env> {
+  async participants(
+    value: unknown,
+    previous: string | null = null,
+  ): Promise<string[]> {
+    if (
+      !Array.isArray(value) ||
+      value.length < 2 ||
+      value.length > 100 ||
+      value.some((id) => typeof id !== "string") ||
+      new Set(value).size !== value.length
+    )
+      fail(400, "Wybierz co najmniej dwóch różnych uczestników sesji.");
+    const allowedInactive = previous ? (JSON.parse(previous) as string[]) : [];
+    for (const id of value) {
+      const player = await this.env.DB.prepare(
+        "SELECT active FROM users WHERE id=?",
+      )
+        .bind(id)
+        .first<{ active: number }>();
+      if (!player || (!player.active && !allowedInactive.includes(id)))
+        fail(400, "Wybierz dostępnych uczestników sesji.");
+    }
+    return value;
+  }
   async fetch(request: Request): Promise<Response> {
     // One league serializes writes, so duplicate submissions and historical edits cannot race.
     return this.ctx.blockConcurrencyWhile(async () => {
@@ -486,6 +510,7 @@ export class League extends DurableObject<Env> {
       }
     } else if (path === "/api/meetings" && method === "POST") {
       const newId = crypto.randomUUID();
+      const participants = await this.participants(body.participants);
       const meeting = {
         title: text(body.title, "Nazwa spotkania", 100),
         played_at: date(body.played_at),
@@ -496,7 +521,7 @@ export class League extends DurableObject<Env> {
       };
       statements.push(
         this.env.DB.prepare(
-          "INSERT INTO meetings (id,title,played_at,location,created_by,created_at) VALUES (?,?,?,?,?,?)",
+          "INSERT INTO meetings (id,title,played_at,location,created_by,created_at,participants_json) VALUES (?,?,?,?,?,?,?)",
         ).bind(
           newId,
           meeting.title,
@@ -504,8 +529,12 @@ export class League extends DurableObject<Env> {
           meeting.location,
           user.id,
           now,
+          JSON.stringify(participants),
         ),
-        await this.audit(user.id, "meeting_create", newId, null, meeting),
+        await this.audit(user.id, "meeting_create", newId, null, {
+          ...meeting,
+          participants,
+        }),
       );
       result = { ok: true, id: newId };
     } else if (
@@ -532,6 +561,31 @@ export class League extends DurableObject<Env> {
           }),
         );
       else {
+        const participants =
+          body.participants === null && before.participants_json === null
+            ? null
+            : await this.participants(
+                body.participants,
+                before.participants_json,
+              );
+        if (participants) {
+          const used = await this.env.DB.prepare(
+            "SELECT player_a, player_b FROM sets WHERE meeting_id=? AND cancelled=0",
+          )
+            .bind(id)
+            .all<{ player_a: string; player_b: string }>();
+          if (
+            used.results.some(
+              (s) =>
+                !participants.includes(s.player_a) ||
+                !participants.includes(s.player_b),
+            )
+          )
+            fail(
+              400,
+              "Nie można usunąć z sesji zawodnika, który ma zapisany set. Najpierw popraw jego wyniki.",
+            );
+        }
         const after = {
           title: text(body.title, "Nazwa spotkania", 100),
           played_at: date(body.played_at),
@@ -542,9 +596,18 @@ export class League extends DurableObject<Env> {
         };
         statements.push(
           this.env.DB.prepare(
-            "UPDATE meetings SET title=?,played_at=?,location=? WHERE id=?",
-          ).bind(after.title, after.played_at, after.location, id),
-          await this.audit(user.id, "meeting_edit", id, before, after),
+            "UPDATE meetings SET title=?,played_at=?,location=?,participants_json=? WHERE id=?",
+          ).bind(
+            after.title,
+            after.played_at,
+            after.location,
+            participants ? JSON.stringify(participants) : null,
+            id,
+          ),
+          await this.audit(user.id, "meeting_edit", id, before, {
+            ...after,
+            participants,
+          }),
         );
       }
     } else if (
@@ -569,17 +632,22 @@ export class League extends DurableObject<Env> {
         );
       else {
         const meetingId = text(body.meeting_id, "Spotkanie", 40);
-        if (
-          !(await this.env.DB.prepare(
-            "SELECT id FROM meetings WHERE id=? AND cancelled=0",
-          )
-            .bind(meetingId)
-            .first())
+        const selectedMeeting = await this.env.DB.prepare(
+          "SELECT participants_json FROM meetings WHERE id=? AND cancelled=0",
         )
-          fail(400, "Wybierz aktywne spotkanie.");
+          .bind(meetingId)
+          .first<{ participants_json: string | null }>();
+        if (!selectedMeeting) fail(400, "Wybierz aktywne spotkanie.");
         const a = text(body.player_a, "Zawodnik", 40),
           b = text(body.player_b, "Przeciwnik", 40);
         if (a === b) fail(400, "Wybierz dwóch różnych zawodników.");
+        if (selectedMeeting.participants_json) {
+          const participants = JSON.parse(
+            selectedMeeting.participants_json,
+          ) as string[];
+          if (!participants.includes(a) || !participants.includes(b))
+            fail(400, "Wybierz zawodników zapisanych do tej sesji.");
+        }
         for (const player of [a, b]) {
           const existing = await this.env.DB.prepare(
             "SELECT id,active FROM users WHERE id=?",

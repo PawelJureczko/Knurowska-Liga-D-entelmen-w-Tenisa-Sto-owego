@@ -118,10 +118,12 @@ const meeting1 = await player("/meetings", "POST", {
   title: "Test: Starsze spotkanie",
   played_at: "2026-11-01T17:00:00Z",
   location: "Test lokalny",
+  participants: [adminId, b.data.id, c.data.id],
 });
 const meeting2 = await player("/meetings", "POST", {
   title: "Test: Nowsze spotkanie",
   played_at: "2026-11-20T17:00:00Z",
+  participants: [b.data.id, c.data.id],
 });
 check(
   meeting1.status === 200 && meeting2.status === 200,
@@ -137,6 +139,18 @@ const key = crypto.randomUUID(),
   };
 const later = await player("/sets", "POST", payload, key);
 check(later.status === 200, "player records set of any pair");
+check(
+  (await player("/sets", "POST", { ...payload, player_a: adminId })).status === 400,
+  "only session participants may be selected",
+);
+check(
+  (await admin("/meetings/" + meeting2.data.id, "PATCH", {
+    title: "Test: Nowsze spotkanie",
+    played_at: "2026-11-20T17:00:00Z",
+    participants: [adminId, c.data.id],
+  })).status === 400,
+  "admin cannot remove participant with recorded sets",
+);
 const duplicate = await player("/sets", "POST", payload, key);
 check(
   duplicate.data.id === later.data.id &&

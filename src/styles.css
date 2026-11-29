@@ -1168,10 +1168,9 @@ h3 {
   margin-bottom: 32px;
 }
 .history-panel .set-line {
-  grid-template-columns: 54px minmax(80px, 1fr) 82px minmax(80px, 1fr) minmax(
-      100px,
-      1fr
-    ) 88px;
+  grid-template-columns:
+    54px minmax(80px, 1fr) 82px minmax(80px, 1fr) minmax(100px, 1fr)
+    88px;
 }
 .history-panel .set-meta {
   display: block;
@@ -2439,4 +2438,40 @@ h3 {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+.participants-field {
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  margin: 0;
+  padding: 16px;
+  min-width: 0;
+}
+.participants-field legend {
+  padding: 0 6px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.participants-field p {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  margin: 0 0 12px;
+}
+.participants-list {
+  display: grid;
+  gap: 4px;
+}
+.participant-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 0.9375rem;
+}
+.participant-option input {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  accent-color: var(--accent);
 }

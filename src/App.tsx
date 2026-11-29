@@ -24,6 +24,7 @@ import {
 import type { Icon } from "@phosphor-icons/react";
 import { api, ApiError } from "./api";
 import { eloDelta, validScore } from "../server/elo";
+import { suggestPair } from "./pairing";
 import type {
   LeagueData,
   Meeting,
@@ -480,7 +481,7 @@ export default function App() {
     );
   const nav: { id: View; label: string; icon: Icon }[] = [
     { id: "ranking", label: "Ranking", icon: Trophy },
-    { id: "meetings", label: "Spotkania", icon: CalendarBlank },
+    { id: "meetings", label: "Sesje", icon: CalendarBlank },
     { id: "history", label: "Wyniki", icon: ListNumbers },
     { id: "profile", label: "Moja forma", icon: ChartLineUp },
     ...(isAdmin
@@ -722,8 +723,8 @@ export default function App() {
                 : "Dopisz kolejny set"
               : modal.kind === "meeting"
                 ? modal.meeting
-                  ? "Edytuj spotkanie"
-                  : "Nowe spotkanie"
+                  ? "Edytuj sesję"
+                  : "Dodaj sesję"
                 : modal.kind === "password"
                   ? "Zmień hasło"
                   : modal.kind === "user"
@@ -757,6 +758,7 @@ export default function App() {
           {modal.kind === "meeting" && (
             <MeetingForm
               existing={modal.meeting}
+              users={data?.users || []}
               onSaved={async () =>
                 saved("Spotkanie zapisane. Ranking jest aktualny.")
               }
@@ -983,7 +985,7 @@ function Ranking({
             )}
             <button className="button secondary" onClick={onMeeting}>
               <Plus size={19} />
-              Nowe spotkanie
+              Dodaj sesję
             </button>
           </section>
           <section className="rules-note">
@@ -1120,11 +1122,11 @@ function Meetings({
     <>
       <PageHeading
         kicker="Widzimy się przy stole"
-        title="Spotkania"
+        title="Sesje"
         action={
           <button className="button primary" onClick={onNew}>
             <Plus size={21} />
-            Nowe spotkanie
+            Dodaj sesję
           </button>
         }
       >
@@ -1148,7 +1150,9 @@ function Meetings({
             const sets = data.sets
                 .filter((s) => s.meeting_id === meeting.id)
                 .sort((a, b) => a.position - b.position),
-              players = new Set(sets.flatMap((s) => [s.player_a, s.player_b]));
+              players = meeting.participants_json
+                ? (JSON.parse(meeting.participants_json) as string[])
+                : [...new Set(sets.flatMap((s) => [s.player_a, s.player_b]))];
             return (
               <section className="meeting-card panel" key={meeting.id}>
                 <div className="meeting-top">
@@ -1167,8 +1171,20 @@ function Meetings({
                     <h2>{meeting.title}</h2>
                     <p>
                       {meeting.location || "Miejsce niepodane"} · {sets.length}{" "}
-                      setów · {players.size} graczy
+                      setów · {players.length} graczy
                     </p>
+                    {meeting.participants_json && (
+                      <p>
+                        Uczestnicy:{" "}
+                        {players
+                          .map(
+                            (id) =>
+                              data.users.find((u) => u.id === id)?.name ||
+                              "Zawodnik",
+                          )
+                          .join(", ")}
+                      </p>
+                    )}
                   </div>
                   <div className="meeting-actions">
                     <button
@@ -1724,7 +1740,7 @@ function SetForm({
     }
   });
   const activeMeetings = data.meetings.filter((m) => !m.cancelled),
-    activeUsers = data.users.filter(
+    allAvailable = data.users.filter(
       (u) =>
         u.active ||
         (existing && [existing.player_a, existing.player_b].includes(u.id)),
@@ -1732,22 +1748,49 @@ function SetForm({
   const [meeting, setMeeting] = useState(
     existing?.meeting_id ||
       meetingId ||
-      draft.meeting ||
+      (activeMeetings.some((m) => m.id === draft.meeting)
+        ? draft.meeting
+        : "") ||
       activeMeetings[0]?.id ||
       "",
   );
-  const [a, setA] = useState(existing?.player_a || draft.a || data.user.id),
-    [b, setB] = useState(
-      existing?.player_b ||
-        draft.b ||
-        activeUsers.find((u) => u.id !== (draft.a || data.user.id))?.id ||
-        "",
+  const participantsFor = (meetingId: string) => {
+    const selected = activeMeetings.find((m) => m.id === meetingId);
+    const ids: string[] | null = selected?.participants_json
+      ? JSON.parse(selected.participants_json)
+      : null;
+    return allAvailable.filter((u) => !ids || ids.includes(u.id));
+  };
+  const pairingFor = (
+    meetingId: string,
+    extra: { player_a: string; player_b: string; position: number }[] = [],
+  ) =>
+    suggestPair(
+      participantsFor(meetingId)
+        .filter((u) => u.active)
+        .map((u) => u.id),
+      [...data.sets.filter((s) => s.meeting_id === meetingId), ...extra],
     );
+  const initialPair = pairingFor(meeting);
+  const hasDraft =
+    !existing &&
+    draft.meeting === meeting &&
+    Boolean(draft.scoreA || draft.scoreB) &&
+    draft.a !== draft.b &&
+    participantsFor(meeting).some((u) => u.id === draft.a) &&
+    participantsFor(meeting).some((u) => u.id === draft.b);
+  const [a, setA] = useState(
+      existing?.player_a || (hasDraft ? draft.a : "") || initialPair?.[0] || "",
+    ),
+    [b, setB] = useState(
+      existing?.player_b || (hasDraft ? draft.b : "") || initialPair?.[1] || "",
+    );
+  const activeUsers = participantsFor(meeting);
   const [scoreA, setScoreA] = useState(
-      existing ? String(existing.score_a) : draft.scoreA || "",
+      existing ? String(existing.score_a) : hasDraft ? draft.scoreA || "" : "",
     ),
     [scoreB, setScoreB] = useState(
-      existing ? String(existing.score_b) : draft.scoreB || "",
+      existing ? String(existing.score_b) : hasDraft ? draft.scoreB || "" : "",
     );
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -1811,6 +1854,23 @@ function SetForm({
       sessionStorage.removeItem(ACTIVE_KEY);
       submission.current = null;
       if (again && !existing) {
+        const nextPair = pairingFor(meeting, [
+          {
+            player_a: a,
+            player_b: b,
+            position:
+              Math.max(
+                0,
+                ...data.sets
+                  .filter((s) => s.meeting_id === meeting)
+                  .map((s) => s.position),
+              ) + 1,
+          },
+        ]);
+        if (nextPair) {
+          setA(nextPair[0]);
+          setB(nextPair[1]);
+        }
         setScoreA("");
         setScoreB("");
         await onNext();
@@ -1824,7 +1884,7 @@ function SetForm({
       setBusy(false);
     }
   }
-  if (activeUsers.length < 2)
+  if (allAvailable.length < 2)
     return (
       <Empty icon={UsersThree} title="Potrzebujemy drugiej rakietki.">
         Administrator musi dodać co najmniej dwóch aktywnych zawodników.
@@ -1834,23 +1894,29 @@ function SetForm({
     return (
       <Empty
         icon={CalendarBlank}
-        title="Najpierw spotkanie."
+        title="Najpierw sesja."
         action={
           <button className="button primary" onClick={onNewMeeting}>
-            Utwórz spotkanie
+            Dodaj sesję
           </button>
         }
       >
-        Każdy set zapisujemy w konkretnym spotkaniu.
+        Każdy set zapisujemy w konkretnej sesji.
       </Empty>
     );
   return (
     <form className="form-stack" ref={formRef} onSubmit={submit}>
-      <Field label="Spotkanie">
+      <Field label="Sesja">
         <select
           value={meeting}
           required
-          onChange={(e) => setMeeting(e.target.value)}
+          onChange={(e) => {
+            const id = e.target.value;
+            setMeeting(id);
+            const pair = pairingFor(id);
+            setA(pair?.[0] || "");
+            setB(pair?.[1] || "");
+          }}
         >
           {activeMeetings.map((m) => (
             <option key={m.id} value={m.id}>
@@ -1859,6 +1925,18 @@ function SetForm({
           ))}
         </select>
       </Field>
+      {activeUsers.filter((u) => u.active).length < 2 && (
+        <p className="inline-info">
+          W tej sesji jest mniej niż dwóch aktywnych zawodników. Administrator
+          może zmienić jej skład.
+        </p>
+      )}
+      {!existing && activeUsers.length >= 2 && (
+        <p className="score-rule">
+          Proponowana para uwzględnia rozegrane sety. Możesz wybrać innych
+          zawodników.
+        </p>
+      )}
       <div className="score-form">
         <div>
           <Field label="Zawodnik">
@@ -1950,7 +2028,7 @@ function SetForm({
           className="button primary"
           type="submit"
           value="save"
-          disabled={busy}
+          disabled={busy || !a || !b}
         >
           {busy
             ? "Zapisujemy…"
@@ -1963,7 +2041,7 @@ function SetForm({
             className="button secondary"
             type="submit"
             value="next"
-            disabled={busy}
+            disabled={busy || !a || !b}
           >
             Zapisz i dodaj kolejny
           </button>
@@ -1979,14 +2057,23 @@ function SetForm({
 }
 function MeetingForm({
   existing,
+  users,
   onSaved,
 }: {
   existing?: Meeting;
+  users: User[];
   onSaved: () => Promise<void>;
 }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     key = useRef(crypto.randomUUID());
+  const [selected, setSelected] = useState<string[] | null>(() =>
+    existing?.participants_json
+      ? JSON.parse(existing.participants_json)
+      : existing
+        ? null
+        : users.filter((u) => u.active).map((u) => u.id),
+  );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -1997,6 +2084,7 @@ function MeetingForm({
         method: existing ? "PATCH" : "POST",
         body: {
           ...form,
+          participants: selected,
           played_at: new Date(String(form.played_at)).toISOString(),
         },
         key: key.current,
@@ -2040,9 +2128,59 @@ function MeetingForm({
           placeholder="Gdzie gramy?"
         />
       </Field>
+      <fieldset className="participants-field">
+        <legend>Uczestnicy sesji</legend>
+        {selected === null ? (
+          <>
+            <p>Starsza sesja jest dostępna dla wszystkich zawodników.</p>
+            <button
+              type="button"
+              className="button secondary compact"
+              onClick={() =>
+                setSelected(users.filter((u) => u.active).map((u) => u.id))
+              }
+            >
+              Wybierz skład
+            </button>
+          </>
+        ) : (
+          <>
+            <p>
+              Zaznacz osoby, które grają podczas tej sesji. Możesz wybrać co
+              najmniej dwie.
+            </p>
+            <div className="participants-list">
+              {users
+                .filter((u) => u.active || selected.includes(u.id))
+                .map((u) => (
+                  <label className="participant-option" key={u.id}>
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(u.id)}
+                      onChange={(e) =>
+                        setSelected(
+                          e.target.checked
+                            ? [...selected, u.id]
+                            : selected.filter((id) => id !== u.id),
+                        )
+                      }
+                    />
+                    <span>
+                      {u.name}
+                      {!u.active && " (konto nieaktywne)"}
+                    </span>
+                  </label>
+                ))}
+            </div>
+          </>
+        )}
+      </fieldset>
       <ErrorMessage message={error} />
-      <button className="button primary" disabled={busy}>
-        {busy ? "Zapisujemy…" : existing ? "Zapisz zmiany" : "Utwórz spotkanie"}
+      <button
+        className="button primary"
+        disabled={busy || (selected !== null && selected.length < 2)}
+      >
+        {busy ? "Zapisujemy…" : existing ? "Zapisz zmiany" : "Dodaj sesję"}
       </button>
     </form>
   );

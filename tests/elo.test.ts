@@ -18,6 +18,7 @@ const meeting = (id: string, played_at: string): Meeting => ({
   created_by: "a",
   cancelled: 0,
   created_at: played_at,
+  participants_json: null,
 });
 const set = (
   id: string,

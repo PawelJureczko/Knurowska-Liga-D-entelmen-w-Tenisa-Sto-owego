@@ -15,6 +15,7 @@ export type Meeting = {
   created_by: string;
   cancelled: number;
   created_at: string;
+  participants_json: string | null;
 };
 export type SetRow = {
   id: string;
